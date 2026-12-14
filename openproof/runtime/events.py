@@ -56,6 +56,7 @@ LEGACY_TO_EVENT = {
     # independent local implementation (no third-party SDK).
     "AGENT_INVOKED": "agent.invoked",
     "TOOL_EXECUTED": "tool.executed",
+    "MCP_TOOL_CALLED": "mcp.tool.called",
     # Batch 4: mainline governance direction changes.
     "DIRECTION_PROPOSAL": "direction.proposal",
     "DIRECTION_APPROVED": "direction.approved",
@@ -91,6 +92,7 @@ EVENT_TO_LEGACY = {
     "agent.status_changed": "AGENT_STATUS_CHANGED",
     "agent.invoked": "AGENT_INVOKED",
     "tool.executed": "TOOL_EXECUTED",
+    "mcp.tool.called": "MCP_TOOL_CALLED",
     "direction.proposal": "DIRECTION_PROPOSAL",
     "direction.approved": "DIRECTION_APPROVED",
     "direction.rejected": "DIRECTION_REJECTED",

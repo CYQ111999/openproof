@@ -44,6 +44,9 @@ EVENT_TYPES = frozenset({
     # Batch 2: OTel GenAI / AG-UI semantic events (see EVENT_PROTOCOL.md §6).
     "AGENT_INVOKED",
     "TOOL_EXECUTED",
+    # MCP JSON-RPC tools/call facts. Distinct from local workflow tool runs so
+    # the connector page never mistakes a local call for an MCP invocation.
+    "MCP_TOOL_CALLED",
     # Batch 4: mainline governance direction changes (EVENT_PROTOCOL.md §8).
     "DIRECTION_PROPOSAL",
     "DIRECTION_APPROVED",

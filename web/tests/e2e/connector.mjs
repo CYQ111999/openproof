@@ -1,13 +1,13 @@
 /**
  * Connector centre page check against the real served bundle + backend:
- *   - empty home shows no fabricated connection;
- *   - WorkBuddy card renders with real MCP tools from GET /api/mcp;
- *   - verify shows a real handshake state from POST /api/connectors/verify;
- *   - generating an invite yields a parseable Markdown download.
+ *   - real MCP tools/call creates a readable, source-marked call record;
+ *   - the page exposes that record and never claims to store AI chats;
+ *   - HTTP transport selection drives a real HTTP verify handshake;
+ *   - invite generation uses the actual served port and yields a real download.
  *
  *   node tests/e2e/connector.mjs http://127.0.0.1:8772
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const PLAYWRIGHT = process.env.OPENPROOF_PLAYWRIGHT
@@ -48,9 +48,15 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 980 
   acceptDownloads: true })
 const page = await context.newPage()
 const consoleErrors = []
+const verifyRequests = []
 page.on('pageerror', (error) => consoleErrors.push(String(error)))
 page.on('console', (message) => {
   if (message.type() === 'error') consoleErrors.push(message.text())
+})
+page.on('request', (request) => {
+  if (request.url().includes('/api/connectors/verify')) {
+    verifyRequests.push(request.postData() || '{}')
+  }
 })
 
 try {
@@ -62,21 +68,50 @@ try {
   check('mcp discovery exposes scan tool', discovery.tools?.some?.((t) => t.name === 'openproof_scan'))
   check('mcp discovery demo=false', discovery.demo === false)
 
-  // 2) page renders real connector card, no demo marker
+  // 2) create a real subject and a real MCP tools/call before loading the page
+  const subject = `${shots}/connector-subject`
+  mkdirSync(subject, { recursive: true })
+  writeFileSync(`${subject}/app.py`, "# TODO: verify me\nprint('hello')\n", 'utf-8')
+  const called = await api('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'openproof_scan', arguments: { subject } },
+  })
+  const callResult = called?.result?.structuredContent
+  check('real mcp call has task id', Boolean(callResult?.task_id))
+  check('real mcp call has evidence', Number(callResult?.evidence_ids?.length) >= 1)
+
+  const history = await api('/api/connector/calls?limit=10')
+  const record = history.calls?.find?.((c) => c.tool === 'openproof_scan')
+  check('call history reads real event', Boolean(record?.task_id), JSON.stringify(record ?? null))
+  check('call history marks source', record?.client_identity === 'unattributed', record?.client_identity)
+  check('call history marks transport', record?.transport === 'streamable_http', record?.transport)
+
+  // 3) page renders real connector card + call record, no fabricated transcript
   await page.goto(`${base}/connectors`, { waitUntil: 'domcontentloaded' })
   await page.getByText('连接器中心').first().waitFor({ timeout: 10000 })
   const bodyText = await page.locator('body').innerText()
   check('workbuddy card rendered', /WorkBuddy/.test(bodyText))
   check('mcp tool shown on page', /openproof_scan/.test(bodyText))
   check('no demo badge', !/界面示例|界面预览|demo chip/i.test(bodyText))
+  check('no fake transcript claim', !/对话记录已同步|transcript.*synced/i.test(bodyText))
+  await page.locator('#mcp-calls').waitFor({ timeout: 10000 })
+  const callsText = await page.locator('#mcp-calls').innerText()
+  check('page shows real call record', callsText.includes(callResult?.task_id ?? '__none__'), callsText.slice(0, 200))
+  check('page marks call source', /未标注来源的工具调用|Unattributed tool call/.test(callsText), callsText.slice(0, 200))
 
-  // 3) real verify handshake button
+  // 4) HTTP transport selection drives an HTTP verify handshake
+  await page.getByRole('button', { name: 'Streamable HTTP' }).first().click()
   await page.getByRole('button', { name: /验证连接/ }).first().click()
   await page.locator('#connector-status').waitFor({ timeout: 20000 })
   const statusText = await page.locator('#connector-status').innerText()
-  check('verify shows connected', /已连接/.test(statusText), statusText)
+  check('verify shows connected', /已连接|Connected/.test(statusText), statusText)
+  check('verify uses http transport', /streamable_http/.test(statusText), statusText)
+  const verifyBodies = verifyRequests.map((raw) => { try { return JSON.parse(raw) } catch { return {} } })
+  check('verify request carries http transport',
+    verifyBodies.some((body) => body.transport === 'streamable_http'),
+    JSON.stringify(verifyBodies))
 
-  // 4) generate invite + real download
+  // 5) generate invite + real download on the actual served port
   await page.getByRole('button', { name: /生成连接包/ }).first().click()
   await page.getByRole('button', { name: /下载连接包/ }).first().waitFor({ timeout: 20000 })
   const downloadPromise = page.waitForEvent('download', { timeout: 20000 })
@@ -86,11 +121,17 @@ try {
   const saved = `${shots}/openproof-workbuddy-invite.md`
   await download.saveAs(saved)
   const md = readFileSync(saved, 'utf-8')
-  check('invite has health address', /\/api\/health/.test(md))
+  const currentPort = new URL(base).port || '80'
+  const healthMatch = md.match(/健康检查：GET http:\/\/[^/\s:]+:(\d+)\/api\/health/)
+  check('invite port matches current service', healthMatch?.[1] === currentPort,
+    `${healthMatch?.[1]} != ${currentPort}`)
   const jsonMatch = md.match(/```json\s*([\s\S]*?)```/)
   let parsed = null
   try { parsed = JSON.parse(jsonMatch?.[1] ?? '') } catch { /* checked below */ }
   check('invite mcp config parseable', Boolean(parsed?.mcpServers?.openproof))
+  check('invite http config uses current port',
+    parsed?.mcpServers?.openproof?.url === `${base}/api/mcp`,
+    parsed?.mcpServers?.openproof?.url)
 
   await page.screenshot({ path: `${shots}/connector-page.png`, fullPage: true })
   check('no console errors', consoleErrors.length === 0, consoleErrors.join(' | '))

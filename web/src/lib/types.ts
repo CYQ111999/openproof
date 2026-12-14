@@ -657,7 +657,29 @@ export interface ConnectorVerify {
   connected: boolean
   protocol_version: string | null
   tools: string[]
+  health_ok: boolean | null
   reason: string
+  demo: false
+}
+
+export interface McpCallRecord {
+  event_id: string | null
+  sequence: number | null
+  at: string | null
+  tool: string
+  verdict: string
+  task_id: string
+  evidence_count: number
+  transport: string
+  call_source: string
+  client_identity: string
+  is_error: boolean
+}
+
+export interface McpCallsResponse {
+  schema: string
+  calls: McpCallRecord[]
+  total: number
   demo: false
 }
 

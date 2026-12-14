@@ -15,6 +15,7 @@ audit-real-scan/
 *.log
 .ruff_cache/
 final-verification/
+.openproof-baseline.json
 fixtures/sample-project/.git/
 web/node_modules/
 web/dist/

@@ -55,6 +55,7 @@ from .taskstore import (
     RUNS_DIRNAME,
     TASK_FILENAME,
     Task,
+    find_task_directory,
     load_task,
 )
 from . import workflow as wf
@@ -963,18 +964,58 @@ def cancel_collab_session(root: Path, session_id: str, payload: Any) -> Dict[str
     return {"session": session.to_dict(), "demo": False}
 
 
-def connector_invite(root: Path, payload: Any) -> Dict[str, Any]:
-    """Generate a real connection package from the served runtime parameters."""
+def _served_origin(headers: Optional[Mapping[str, str]],
+                   served_port: Optional[int]) -> Tuple[str, int]:
+    """Resolve the address this request actually reached, never a guessed one."""
+    host_header = (headers.get("Host") or "").strip() if headers else ""
+    parsed = urlparse("//" + host_header) if host_header else None
+    host = (parsed.hostname if parsed else None) or DEFAULT_CONNECTOR_HOST
+    if served_port is None:
+        served_port = parsed.port if parsed and parsed.port else DEFAULT_CONNECTOR_PORT
+    served_port = int(served_port)
+    if parsed and parsed.port is not None and parsed.port != served_port:
+        raise ApiError(HTTPStatus.BAD_REQUEST,
+                       f"Host port {parsed.port} does not match served port {served_port}",
+                       "port_mismatch")
+    return host, served_port
+
+
+def _payload_origin(data: Mapping[str, Any], host: str, port: int) -> None:
+    """Refuse client-supplied addresses that disagree with the served origin."""
+    supplied_host = str(data.get("host") or "").strip()
+    if supplied_host and supplied_host != host:
+        raise ApiError(HTTPStatus.BAD_REQUEST,
+                       f"host must be {host}", "host_mismatch")
+    if data.get("port") not in (None, ""):
+        try:
+            supplied_port = int(data.get("port"))
+        except (TypeError, ValueError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST,
+                           "port must be an integer", "bad_request") from exc
+        if supplied_port != port:
+            raise ApiError(HTTPStatus.BAD_REQUEST,
+                           f"port must be {port}", "port_mismatch")
+
+
+def connector_invite(root: Path, payload: Any, *,
+                     headers: Optional[Mapping[str, str]] = None,
+                     served_port: Optional[int] = None) -> Dict[str, Any]:
+    """Generate a connection package from the address the browser actually used."""
     from . import connector
 
     data = payload if isinstance(payload, Mapping) else {}
     connector_id = str(data.get("connector_id") or data.get("connector") or "workbuddy").strip()
     transport = str(data.get("transport") or "stdio").strip()
-    host = str(data.get("host") or DEFAULT_CONNECTOR_HOST).strip()
-    try:
-        port = int(data.get("port") or DEFAULT_CONNECTOR_PORT)
-    except (TypeError, ValueError) as exc:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "port must be an integer", "bad_request") from exc
+    if headers is not None:
+        host, port = _served_origin(headers, served_port)
+        _payload_origin(data, host, port)
+    else:
+        host = str(data.get("host") or DEFAULT_CONNECTOR_HOST).strip()
+        try:
+            port = int(data.get("port") or DEFAULT_CONNECTOR_PORT)
+        except (TypeError, ValueError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST,
+                           "port must be an integer", "bad_request") from exc
     try:
         return connector.invite(connector_id, root=root, host=host, port=port,
                                 transport=transport)
@@ -982,11 +1023,78 @@ def connector_invite(root: Path, payload: Any) -> Dict[str, Any]:
         raise ApiError(HTTPStatus.BAD_REQUEST, str(exc), "connector_error") from exc
 
 
-def connector_verify(root: Path) -> Dict[str, Any]:
-    """Real MCP handshake; an unreachable peer is reported honestly."""
+def connector_verify(root: Path, payload: Any = None, *,
+                     headers: Optional[Mapping[str, str]] = None,
+                     served_port: Optional[int] = None) -> Dict[str, Any]:
+    """Real MCP handshake on the selected transport; failures stay visible."""
     from . import connector
 
-    return connector.verify(root)
+    data = payload if isinstance(payload, Mapping) else {}
+    transport = str(data.get("transport") or "stdio").strip()
+    if transport not in connector.TRANSPORTS:
+        raise ApiError(HTTPStatus.BAD_REQUEST,
+                       f"invalid transport {transport!r}", "connector_error")
+    if transport == "streamable_http" and headers is not None:
+        host, port = _served_origin(headers, served_port)
+        _payload_origin(data, host, port)
+    else:
+        host = str(data.get("host") or DEFAULT_CONNECTOR_HOST).strip()
+        try:
+            port = int(data.get("port") or DEFAULT_CONNECTOR_PORT)
+        except (TypeError, ValueError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST,
+                           "port must be an integer", "bad_request") from exc
+    try:
+        return connector.verify(root, transport=transport, host=host, port=port)
+    except connector.ConnectorError as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, str(exc), "connector_error") from exc
+
+
+def connector_calls(root: Path, *, limit: int = 50) -> Dict[str, Any]:
+    """Recent MCP tool calls, read back from the canonical event stream."""
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError) as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "limit must be an integer",
+                       "bad_request") from exc
+    limit = max(1, min(limit, 200))
+    recent = eventbus.query(root, event_type="mcp.tool.called", limit=limit)
+    calls: List[Dict[str, Any]] = []
+    for event in reversed(recent):
+        payload = event.get("payload") or event.get("data") or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        task_id = str(payload.get("task_id") or event.get("task_id") or "")
+        evidence_count = payload.get("evidence_count", 0)
+        if task_id:
+            try:
+                evidence_count = len(EvidenceStore(
+                    find_task_directory(task_id, root)).all())
+            except Exception:  # noqa: BLE001 - fall back to the recorded count
+                pass
+        try:
+            evidence_count = int(evidence_count or 0)
+        except (TypeError, ValueError):
+            evidence_count = 0
+        calls.append({
+            "event_id": event.get("event_id"),
+            "sequence": event.get("sequence", event.get("seq")),
+            "at": event.get("timestamp") or event.get("ts"),
+            "tool": str(payload.get("tool") or ""),
+            "verdict": str(payload.get("verdict") or "UNKNOWN"),
+            "task_id": task_id,
+            "evidence_count": evidence_count,
+            "transport": str(payload.get("transport") or "unattributed"),
+            "call_source": str(payload.get("call_source") or "unattributed"),
+            "client_identity": str(payload.get("client_identity") or "unattributed"),
+            "is_error": bool(payload.get("is_error")),
+        })
+    return {
+        "schema": "openproof.connector-calls/1",
+        "calls": calls,
+        "total": len(calls),
+        "demo": False,
+    }
 
 
 def mcp_get(root: Path) -> Dict[str, Any]:
@@ -1003,7 +1111,7 @@ def mcp_frame(root: Path, payload: Any) -> Dict[str, Any]:
     """Handle one JSON-RPC frame over Streamable HTTP (POST /api/mcp)."""
     from . import mcpserver
 
-    response = mcpserver.dispatch(root, payload)
+    response = mcpserver.dispatch(root, payload, transport="streamable_http")
     if response is None:  # a notification has no response body
         return {"jsonrpc": "2.0", "result": None}
     return response
@@ -1702,6 +1810,12 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self._send_json(build_catalogue(root))
             return
 
+        if path in ("/connector/calls", "/connector/calls/"):
+            self._guard_stream()
+            limit = _int_param(query, "limit", 50, 1, 200)
+            self._send_json(connector_calls(root, limit=limit))
+            return
+
         if path in ("/connectors", "/connectors/"):
             from . import connector
 
@@ -1868,13 +1982,19 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     return
                 if route == "/connectors/invite":
                     self._guard_mutation()
-                    self._send_json(connector_invite(root, self._read_json()),
-                                    HTTPStatus.CREATED)
+                    payload = self._read_json()
+                    self._send_json(connector_invite(
+                        root, payload, headers=self.headers,
+                        served_port=self.server.server_address[1]),
+                        HTTPStatus.CREATED)
                     return
                 if route == "/connectors/verify":
                     self._guard_mutation()
-                    self._read_json()  # consume the body so keep-alive stays in sync
-                    self._send_json(connector_verify(root), HTTPStatus.ACCEPTED)
+                    payload = self._read_json()  # consume body once; no stale bytes
+                    self._send_json(connector_verify(
+                        root, payload, headers=self.headers,
+                        served_port=self.server.server_address[1]),
+                        HTTPStatus.ACCEPTED)
                     return
                 if route == "/mcp":
                     self._guard_mutation()

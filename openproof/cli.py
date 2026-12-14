@@ -159,6 +159,10 @@ def build_parser() -> argparse.ArgumentParser:
     connector_invite.add_argument("--port", type=int, default=8765)
     connector_invite.add_argument("--json", action="store_true")
     connector_verify = connector_sub.add_parser("verify", help="Handshake with the MCP server")
+    connector_verify.add_argument("--transport", default="stdio",
+                                  choices=["stdio", "streamable_http"])
+    connector_verify.add_argument("--host", default="127.0.0.1")
+    connector_verify.add_argument("--port", type=int, default=8765)
     connector_verify.add_argument("--json", action="store_true")
 
     doctor_parser = sub.add_parser("doctor", help="Check runtimes, modules and licenses")
@@ -662,7 +666,8 @@ def _cmd_connector(args) -> int:
         return 0
 
     if command == "verify":
-        result = connector_mod.verify(root)
+        result = connector_mod.verify(root, transport=args.transport,
+                                      host=args.host, port=args.port)
         if getattr(args, "json", False):
             print(json.dumps(result, indent=2, ensure_ascii=False))
         else:

@@ -680,6 +680,18 @@
     "http": "Streamable HTTP",
     "detail": "Details",
     "loading": "Loading…",
-    "refresh": "Re-verify"
+    "refresh": "Re-verify",
+    "calls_title": "Recent MCP calls",
+    "calls_note": "This page shows OpenProof tool calls and evidence. External AI chat transcripts are not stored here; transcripts need a separate privacy-boundary task.",
+    "calls_empty_title": "No MCP calls yet",
+    "calls_empty_hint": "Only real MCP tools/call invocations appear here; local workflow calls are not counted.",
+    "calls_unattributed": "Unattributed tool call",
+    "calls_col_time": "Time",
+    "calls_col_tool": "Tool",
+    "calls_col_verdict": "Verdict",
+    "calls_col_task": "Task",
+    "calls_col_evidence": "Evidence",
+    "calls_col_source": "Source",
+    "calls_col_transport": "Transport"
   }
 }

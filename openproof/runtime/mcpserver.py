@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .. import __version__ as APP_VERSION
 from ..models import utc_now_iso
 from . import adapter as adapter_mod
-from . import contract, goalrun, mcp, planner, registry
+from . import contract, events as eventbus, goalrun, mcp, planner, registry
 from .evidence import EvidenceStore
 from .taskstore import TaskError
 
@@ -297,8 +297,49 @@ def _result(request_id: Any, value: Dict[str, Any]) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "result": value}
 
 
-def dispatch(root: Path, frame: Any) -> Optional[Dict[str, Any]]:
-    """Handle one JSON-RPC frame. Returns ``None`` for notifications."""
+def _record_mcp_call(root: Path, tool: str, transport: str,
+                     response: Dict[str, Any]) -> None:
+    """Append one real MCP tools/call fact to the canonical event stream.
+
+    Only this function writes ``mcp.tool.called`` events, and it is called
+    exclusively from the JSON-RPC ``tools/call`` branch. A local workflow tool
+    execution therefore never appears as an MCP call. The external client's
+    identity is not observable from our side, so it is deliberately recorded
+    as ``unattributed`` rather than claiming a WorkBuddy session.
+    """
+    result = response.get("result") if isinstance(response, dict) else None
+    result = result if isinstance(result, dict) else {}
+    structured = result.get("structuredContent") or {}
+    if not isinstance(structured, dict):
+        structured = {}
+    task_id = str(structured.get("task_id") or "")
+    evidence_ids = structured.get("evidence_ids") or []
+    payload = {
+        "tool": tool,
+        "verdict": str(structured.get("verdict") or
+                       ("ERROR" if result.get("isError") else "UNKNOWN")),
+        "task_id": task_id,
+        "evidence_count": len(evidence_ids) if isinstance(evidence_ids, list) else 0,
+        "transport": transport,
+        "call_source": "mcp_jsonrpc_tools_call",
+        "client_identity": "unattributed",
+        "is_error": bool(result.get("isError")),
+    }
+    try:
+        eventbus.publish(root, "mcp.tool.called", task_id=task_id or None,
+                         agent_id="mcp", capability=structured.get("capability"),
+                         payload=payload)
+    except Exception as exc:  # noqa: BLE001 - logging must not fake a verdict
+        print(f"mcp: could not record tools/call event: {exc}", file=sys.stderr)
+
+
+def dispatch(root: Path, frame: Any, *,
+             transport: str = "unattributed") -> Optional[Dict[str, Any]]:
+    """Handle one JSON-RPC frame. Returns ``None`` for notifications.
+
+    ``transport`` is provenance only: stdio and HTTP servers pass their real
+    transport, while direct in-process callers remain explicitly unattributed.
+    """
     root = Path(root)
     if not isinstance(frame, dict) or frame.get("jsonrpc") != "2.0":
         return _error(None, _JSONRPC_INVALID_REQUEST, "jsonrpc must be '2.0'")
@@ -331,35 +372,40 @@ def dispatch(root: Path, frame: Any) -> Optional[Dict[str, Any]]:
         if not isinstance(name, str) or not name:
             return _error(request_id, _JSONRPC_INVALID_PARAMS,
                           "tools/call requires a tool name")
+        response: Dict[str, Any]
         try:
             outcome = invoke_tool(root, name, params.get("arguments") or {})
         except (McpServerError, mcp.MCPError) as exc:
             # Tool-level failures are successful protocol responses with
             # isError=true, per MCP semantics; never a fabricated PASS.
-            return _result(request_id, {
+            response = _result(request_id, {
                 "content": [{"type": "text", "text": f"error: {exc}"}],
                 "structuredContent": {"error": str(exc), "demo": False},
                 "isError": True,
             })
         except Exception as exc:  # noqa: BLE001 - never leak a traceback
-            return _result(request_id, {
+            response = _result(request_id, {
                 "content": [{"type": "text",
                              "text": f"error: {type(exc).__name__}: {exc}"}],
                 "structuredContent": {"error": type(exc).__name__, "demo": False},
                 "isError": True,
             })
-        return _result(request_id, {
-            "content": [{"type": "text", "text": outcome["text"]}],
-            "structuredContent": outcome["structured"],
-            "isError": bool(outcome["is_error"]),
-        })
+        else:
+            response = _result(request_id, {
+                "content": [{"type": "text", "text": outcome["text"]}],
+                "structuredContent": outcome["structured"],
+                "isError": bool(outcome["is_error"]),
+            })
+        _record_mcp_call(root, name, transport, response)
+        return response
     return _error(request_id, _JSONRPC_METHOD_NOT_FOUND,
                   f"method not found: {method}")
 
 
-def handle_http(root: Path, frame: Any) -> Dict[str, Any]:
+def handle_http(root: Path, frame: Any, *,
+                transport: str = "streamable_http") -> Dict[str, Any]:
     """Streamable-HTTP variant: always a JSON object (notifications -> {})."""
-    response = dispatch(root, frame)
+    response = dispatch(root, frame, transport=transport)
     return response if response is not None else {}
 
 
@@ -369,7 +415,7 @@ def handle_http(root: Path, frame: Any) -> Dict[str, Any]:
 
 
 def serve_stdio(root: Path, stdin: Any = None, stdout: Any = None,
-                *, limit: int = 1000) -> int:
+                *, limit: int = 1000, transport: str = "stdio") -> int:
     """Serve newline-delimited JSON-RPC on stdin/stdout until EOF.
 
     Writes only JSON-RPC frames to stdout; diagnostics go to stderr. ``limit``
@@ -388,7 +434,7 @@ def serve_stdio(root: Path, stdin: Any = None, stdout: Any = None,
         except ValueError:
             response = _error(None, _JSONRPC_INVALID_REQUEST, "invalid JSON")
         else:
-            response = dispatch(root, frame)
+            response = dispatch(root, frame, transport=transport)
         if response is not None:
             writer.write(json.dumps(response, ensure_ascii=False) + "\n")
             writer.flush()

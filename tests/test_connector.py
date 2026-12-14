@@ -156,13 +156,25 @@ def test_invite_bad_transport_refused(home):
         connector.invite("workbuddy", root=home, transport="carrier_pigeon")
 
 
-def test_connector_invite_endpoint(server):
+def test_connector_invite_endpoint_uses_actual_request_port(server):
+    actual_port = server.server_address[1]
     status, payload = _post(server, "/api/connectors/invite", {
-        "connector_id": "workbuddy", "host": "127.0.0.1", "port": 8792,
+        "connector_id": "workbuddy", "transport": "streamable_http",
     })
     assert status == 201
-    assert payload["demo"] is False
+    assert payload["port"] == actual_port
+    assert payload["platform_url"] == f"http://127.0.0.1:{actual_port}/"
+    assert payload["health_url"] == f"http://127.0.0.1:{actual_port}/api/health"
+    cfg = connector.extract_mcp_config(payload["content"])["mcpServers"]["openproof"]
+    assert cfg["url"] == f"http://127.0.0.1:{actual_port}/api/mcp"
     assert "mcpServers" in connector.extract_mcp_config(payload["content"])
+
+    status, rejected = _post(server, "/api/connectors/invite", {
+        "connector_id": "workbuddy", "port": actual_port + 1,
+    })
+    assert status == 400
+    assert rejected["error"]["code"] == "port_mismatch"
+    assert "actual_port" not in json.dumps(rejected)
 
 
 # ---------------------------------------------------------------------------
@@ -273,10 +285,93 @@ def test_connector_verify_real_success_and_broken_peer(home):
     assert broken["reason"]
 
 
-def test_connector_verify_endpoint(server):
+def test_connector_verify_endpoint_selects_stdio_by_default(server):
     status, payload = _post(server, "/api/connectors/verify", {})
     assert status == 202
     assert payload["connected"] is True
+    assert payload["transport"] == "stdio"
+
+
+def test_http_verify_success_failure_and_cli(server, capsys, monkeypatch):
+    from openproof import cli
+
+    port = server.server_address[1]
+    result = connector.verify(server.root, transport="streamable_http",
+                              host="127.0.0.1", port=port)
+    assert result["connected"] is True
+    assert result["transport"] == "streamable_http"
+    assert mcpserver.MCP_TOOL_SCAN in result["tools"]
+    assert result["health_ok"] is True
+
+    broken = connector.verify(server.root, transport="streamable_http",
+                              host="127.0.0.1", port=1)
+    assert broken["connected"] is False
+    assert broken["tools"] == []
+    assert broken["reason"]
+
+    status, payload = _post(server, "/api/connectors/verify", {
+        "transport": "streamable_http",
+    })
+    assert status == 202
+    assert payload["connected"] is True
+    assert payload["transport"] == "streamable_http"
+
+    status, rejected = _post(server, "/api/connectors/verify", {
+        "transport": "streamable_http", "port": port + 1,
+    })
+    assert status == 400
+    assert rejected["error"]["code"] == "port_mismatch"
+
+    monkeypatch.setenv("OPENPROOF_HOME", str(server.root))
+    assert cli.main(["connector", "verify", "--transport", "streamable_http",
+                     "--port", str(port), "--json"]) == 0
+    from_cli = json.loads(capsys.readouterr().out)
+    assert from_cli["connected"] is True
+    assert from_cli["transport"] == "streamable_http"
+
+
+def test_mcp_call_event_is_source_marked_and_readable(server, subject):
+    from openproof.runtime import events as eventbus
+
+    before = len(eventbus.query(server.root, event_type="mcp.tool.called"))
+    status, called = _post(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+        "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                   "arguments": {"subject": str(subject)}},
+    })
+    assert status == 200
+    assert called["result"]["structuredContent"]["task_id"]
+
+    status, history = _get(server, "/api/connector/calls?limit=10")
+    assert status == 200
+    assert history["demo"] is False
+    assert len(history["calls"]) == before + 1
+    record = history["calls"][0]
+    assert record["tool"] == mcpserver.MCP_TOOL_SCAN
+    assert record["verdict"] in ("PASS", "WARNING", "FAIL", "SKIPPED", "ERROR")
+    assert record["task_id"]
+    assert record["evidence_count"] >= 1
+    assert record["transport"] == "streamable_http"
+    assert record["call_source"] == "mcp_jsonrpc_tools_call"
+    assert record["client_identity"] == "unattributed"
+    assert "conversation" not in json.dumps(record)
+    assert len(eventbus.query(server.root, event_type="mcp.tool.called")) == before + 1
+
+    # A direct capability invocation is not an MCP JSON-RPC call and must not
+    # be rewritten as one in the call history.
+    mcpserver.invoke_tool(server.root, mcpserver.MCP_TOOL_SCAN,
+                          {"subject": str(subject)})
+    status, after = _get(server, "/api/connector/calls?limit=10")
+    assert status == 200
+    assert len(after["calls"]) == before + 1
+
+
+def test_connector_calls_empty_state_is_real(server):
+    status, payload = _get(server, "/api/connector/calls")
+    assert status == 200
+    assert payload["calls"] == []
+    assert payload["total"] == 0
+    assert payload["demo"] is False
 
 
 # ---------------------------------------------------------------------------

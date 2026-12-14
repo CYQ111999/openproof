@@ -20,6 +20,8 @@ import type {
   ConnectorInfo,
   ConnectorInvite,
   ConnectorVerify,
+  McpCallRecord,
+  McpCallsResponse,
   McpDiscovery,
 } from '@/lib/types'
 
@@ -43,6 +45,7 @@ function StatusChip({ result, id }: { result: ConnectorVerify | null; id?: strin
   return (
     <span
       id={id}
+      title={`transport=${result.transport}`}
       className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-3xs ${
         ok
           ? 'border-[rgba(78,224,200,.28)] text-pass'
@@ -51,6 +54,7 @@ function StatusChip({ result, id }: { result: ConnectorVerify | null; id?: strin
     >
       {ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
       {ok ? t('connectors.connected') : t('connectors.not_connected')}
+      <span className="text-faint">{result.transport}</span>
     </span>
   )
 }
@@ -59,15 +63,18 @@ function ConnectorCard({
   info,
   discovery,
   verify,
+  transport,
+  onTransportChange,
   onVerify,
 }: {
   info: ConnectorInfo
   discovery: McpDiscovery | null
   verify: ConnectorVerify | null
+  transport: string
+  onTransportChange: (value: string) => void
   onVerify: () => void
 }) {
   const { t } = useTranslation()
-  const [transport, setTransport] = useState('stdio')
   const [invite, setInvite] = useState<ConnectorInvite | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -92,7 +99,7 @@ function ConnectorCard({
     <button
       key={x}
       type="button"
-      onClick={() => { setTransport(x); setInvite(null) }}
+      onClick={() => { onTransportChange(x); setInvite(null) }}
       className={`rounded-xs border px-2 py-1 font-mono text-3xs transition-colors ${
         transport === x
           ? 'border-accent/40 text-accent'
@@ -190,10 +197,78 @@ function ConnectorCard({
   )
 }
 
+function McpCallsPanel({ state }: { state: McpCallsResponse | null }) {
+  const { t } = useTranslation()
+  const calls: McpCallRecord[] = state?.calls ?? []
+  const columns = [
+    t('connectors.calls_col_time'),
+    t('connectors.calls_col_tool'),
+    t('connectors.calls_col_verdict'),
+    t('connectors.calls_col_task'),
+    t('connectors.calls_col_evidence'),
+    t('connectors.calls_col_source'),
+    t('connectors.calls_col_transport'),
+  ]
+
+  return (
+    <Panel
+      id="mcp-calls"
+      title={<span className="flex items-center gap-2"><Server size={13} className="text-accent" />{t('connectors.calls_title')}</span>}
+      meta={`${calls.length}`}
+    >
+      <p className="text-[11.5px] leading-relaxed text-faint">{t('connectors.calls_note')}</p>
+      {calls.length === 0 ? (
+        <div className="mt-3">
+          <EmptyState
+            icon={<Server size={20} strokeWidth={1.4} />}
+            title={t('connectors.calls_empty_title')}
+            hint={t('connectors.calls_empty_hint')}
+          />
+        </div>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full border-collapse font-mono text-3xs">
+            <thead>
+              <tr className="text-faint">
+                {columns.map((column) => (
+                  <th key={column} className="border-b border-line px-2 py-1.5 text-left font-normal">
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {calls.map((call) => (
+                <tr key={call.event_id ?? `${call.sequence}-${call.tool}`} className="text-ink-2">
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    {call.at ? new Date(call.at).toLocaleString() : '—'}
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{call.tool}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{call.verdict}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{call.task_id || '—'}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{call.evidence_count}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    {call.client_identity === 'unattributed'
+                      ? t('connectors.calls_unattributed')
+                      : call.client_identity}
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{call.transport}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 export function ConnectorPage() {
   const { t } = useTranslation()
   const connectors = useAsync(() => api.connectors(), [])
   const discovery = useAsync(() => api.mcpDiscovery(), [])
+  const calls = useAsync(() => api.mcpCalls(), [])
+  const [transport, setTransport] = useState('stdio')
   const [verify, setVerify] = useState<ConnectorVerify | null>(null)
   const [checking, setChecking] = useState(false)
   const [verifyError, setVerifyError] = useState('')
@@ -202,7 +277,7 @@ export function ConnectorPage() {
     setChecking(true)
     setVerifyError('')
     try {
-      setVerify(await api.connectorVerify())
+      setVerify(await api.connectorVerify({ transport }))
     } catch (exc) {
       setVerify(null)
       setVerifyError(exc instanceof Error ? exc.message : String(exc))
@@ -252,10 +327,20 @@ export function ConnectorPage() {
               info={info}
               discovery={discovery.data}
               verify={verify}
+              transport={transport}
+              onTransportChange={setTransport}
               onVerify={runVerify}
             />
           ))}
         </div>
+      )}
+
+      {calls.error ? (
+        <Panel><ErrorState error={calls.error} onRetry={calls.refresh} /></Panel>
+      ) : calls.loading && !calls.data ? (
+        <Panel><div className="p-4 font-mono text-3xs text-faint">{t('connectors.loading')}</div></Panel>
+      ) : (
+        <McpCallsPanel state={calls.data} />
       )}
 
       {verifyError ? <p className="font-mono text-3xs text-fail">{verifyError}</p> : null}

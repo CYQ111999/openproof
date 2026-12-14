@@ -29,6 +29,8 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
@@ -266,21 +268,86 @@ def invite(connector_id: str, *, root: Path, host: str = DEFAULT_HOST,
 # ---------------------------------------------------------------------------
 
 
+class _HttpSession:
+    """Minimal Streamable-HTTP JSON-RPC peer built on the standard library."""
+
+    def __init__(self, base_url: str, *, timeout: float = 10.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    def _request(self, method: str, path: str,
+                 payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self.base_url + path, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                status = int(response.status)
+                raw = response.read()
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise RuntimeError(f"{method} {path} failed: {exc}") from exc
+        if status != 200:
+            raise RuntimeError(f"{method} {path} returned HTTP {status}")
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise RuntimeError(f"{method} {path} returned invalid JSON") from exc
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"{method} {path} returned a non-object body")
+        return parsed
+
+    def get(self, path: str) -> Dict[str, Any]:
+        return self._request("GET", path)
+
+    def rpc(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+        response = self._request("POST", "/api/mcp", {
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": dict(params),
+        })
+        if "error" in response:
+            error = response.get("error")
+            message = error.get("message") if isinstance(error, dict) else error
+            raise RuntimeError(f"{method} rejected: {message}")
+        result = response.get("result") or {}
+        return result if isinstance(result, dict) else {}
+
+    def notify(self, method: str, params: Mapping[str, Any]) -> None:
+        self._request("POST", "/api/mcp", {
+            "jsonrpc": "2.0", "method": method, "params": dict(params),
+        })
+
+    def close(self) -> None:
+        return None
+
+
 def verify(root: Path, *, transport: str = "stdio",
+           host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
            session: Any = None) -> Dict[str, Any]:
     """Handshake with OpenProof's MCP server and report the observed state.
 
-    ``session`` is injectable so tests can simulate an unreachable/broken peer;
-    a failed handshake returns ``connected=False`` with a reason.
+    ``stdio`` launches a real child server; ``streamable_http`` performs a real
+    ``initialize`` + ``tools/list`` exchange against ``/api/mcp`` and optionally
+    reads ``/api/health``. ``session`` is injectable so tests can simulate an
+    unreachable/broken peer; a failed handshake returns ``connected=False``.
     """
-    if transport != "stdio":
-        raise ConnectorError(
-            "connector verify uses stdio locally; streamable_http is verified "
-            "through the workbench /api/mcp endpoint")
+    if transport not in TRANSPORTS:
+        raise ConnectorError(f"invalid transport {transport!r}")
+    try:
+        port = int(port)
+    except (TypeError, ValueError) as exc:
+        raise ConnectorError("port must be an integer") from exc
+    if port < 1 or port > 65535:
+        raise ConnectorError(f"port out of range: {port}")
+
     root = Path(root)
     owns = False
     if session is None:
-        session = adapter_mod._StdioSession(mcpserver.stdio_invocation(root))
+        if transport == "stdio":
+            session = adapter_mod._StdioSession(mcpserver.stdio_invocation(root))
+        else:
+            session = _HttpSession(f"http://{host}:{port}")
         owns = True
     try:
         init = session.rpc("initialize", {
@@ -296,12 +363,22 @@ def verify(root: Path, *, transport: str = "stdio",
         tool_ok = bool(tools)
         connected = bool(version_ok and tool_ok)
         reason = "" if connected else "handshake did not return a protocol version and tools"
+
+        health_ok: Optional[bool] = None
+        if transport == "streamable_http" and hasattr(session, "get"):
+            try:
+                health = session.get("/api/health")
+                health_ok = bool(health.get("ok")) if isinstance(health, dict) else False
+            except Exception:  # noqa: BLE001 - health is an optional signal
+                health_ok = None
+
         return {
             "schema": "openproof.connector-verify/1",
             "transport": transport,
             "connected": connected,
             "protocol_version": str(init.get("protocolVersion")) if init else None,
             "tools": tools,
+            "health_ok": health_ok,
             "reason": reason,
             "demo": False,
         }
@@ -312,6 +389,7 @@ def verify(root: Path, *, transport: str = "stdio",
             "connected": False,
             "protocol_version": None,
             "tools": [],
+            "health_ok": None,
             "reason": f"{type(exc).__name__}: {exc}",
             "demo": False,
         }
