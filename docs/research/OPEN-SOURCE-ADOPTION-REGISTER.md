@@ -1,0 +1,140 @@
+# 技术采用登记制度与候选清单
+
+建立日期：2026-12-13　证据：[A] LICENSE/源码确认；[B] GitHub API；[C] 推断
+
+> OpenProof 当前许可证：**Apache-2.0**（`LICENSE`，`pyproject.toml`）[A]。
+> **本轮禁止复制第三方代码；下表全部是"借鉴思想/调用工具"，未发生代码复制。**
+> 不得因参考项目许可证不同而更改 OpenProof 许可证 [A]。
+
+---
+
+## 1. 登记制度（每项技术采用必须填写）
+
+| 字段 | 说明 |
+|------|------|
+| 来源仓库 | 完整 URL + commit/tag + 采集日期 |
+| 许可证 | SPDX 标识；若是 NOASSERTION/自定义需人工法务复核 |
+| 技术方案 | 一句话说明解决什么问题 |
+| 具体参考文件 | 实际读过的路径/函数（可追溯） |
+| 复制程度 | 无 / 仅思想 / 接口参考 / 直接复制（直接复制需单独审批） |
+| 依赖与安全风险 | 是否引入运行时/构建依赖；供应链与更新风险 |
+| 维护成本 | 谁维护、升级频率、失效回退 |
+| NOTICE 要求 | Apache-2.0 NOTICE 是否需追加；LGPL/MIT 归属声明位置 |
+| 审核状态 | 待研究 / 已研究待批 / 已批准 / 已否决（附理由） |
+
+---
+
+## 2. 候选技术登记表（本轮）
+
+| # | 来源（采集 2026-12-13） | 许可证 | 技术方案 | 参考文件 | 复制程度 | 依赖/风险 | 维护成本 | NOTICE | 状态 |
+|---|------------------------|--------|----------|----------|----------|-----------|----------|--------|------|
+| 1 | gitleaks/gitleaks v8.30.1 | MIT | 可选密钥检测二进制；严重度映射 | `detect/detect.go`、`_gitleaks_severity()` 对照 | 思想/接口参考 | 可选二进制；feature-complete，作者转向 betterleaks [A] | 低；规则集稳定 | MIT 归属文档 | 已研究待批（维持现状） |
+| 2 | google/osv-scanner v2.7.1 | Apache-2.0 | 可选依赖漏洞工具 | `exit_code_redirect.sh`、`dependency_scanner.py` | 接口参考 | 可选二进制；pyproject.toml 参数问题未解 [A] | 中；需跟进 CLI 变更 | Apache 归属 | 已研究待批（修复参数） |
+| 3 | trivy | Apache-2.0 | Artifact/Scanner 接口与模块分层 | `pkg/fanal/artifact/artifact.go:87`、`pkg/plugin/` | 仅思想 | 无依赖（不引入二进制） | 低 | 无需 | 已研究（架构参考） |
+| 4 | zizmor v1.33.1 | MIT | CI/CD 安全模块参考；yamlpatch 最小改动修复思想 | `crates/` 结构 | 仅思想 | 若未来集成需新二进制 | 中 | MIT 归属（若集成） | 储备 |
+| 5 | semgrep v1.189.0 | LGPL-2.1 | SAST 规则兼容思路 | `README.md`、`CLAUDE.md` 存在性 | 仅思想 | **LGPL 与 Apache 混用需法务复核** | 高（规则生态） | LGPL 合规审查 | 仅研究，不采用代码 |
+| 6 | opengrep v2.1.0 | LGPL-2.1 | Semgrep 兼容 SAST、SARIF | `README.md`、workflows | 仅思想 | 同上 LGPL 风险 | 中 | LGPL 合规审查 | 仅研究 |
+| 7 | reviewdog v0.21.3 | MIT | diff→comment→fail_level 结构化审查；SARIF 严重度 | `diff.go`/`fail_level.go` 文件名 | 思想/格式参考 | 无依赖 | 低 | MIT 归属（若借鉴代码） | 已研究待批（SARIF 格式） |
+| 8 | ossf/scorecard v5.7.0 | Apache-2.0 | 一检查一测试+注册表模式 | `ARCHITECTURE.md`、`checks/` | 仅思想 | 无依赖 | 低 | 无需 | 已研究（模式参考） |
+| 9 | MCP / modelcontextprotocol/servers | 见仓库 NOASSERTION；SDK 多为 Apache/MIT | STDIO MCP server 作为 Agent 接入 | 官方架构文档、`servers/README.md` | 协议/接口遵循 | 若引入 Python SDK = 新运行时依赖（需授权） | 中 | 依 SDK 许可证 | 待批（阶段三） |
+| 10 | Cursor Agent Plugins 开放标准 | 官方文档 | 打包 rules/skills/hooks/MCP | `https://cursor.com/docs/plugins` | 格式遵循 | 无代码依赖 | 低 | 无 | 待批（阶段三） |
+| 11 | context-mode | ELv2 | setup/repair/doctor、hooks fail-open、证据化基准 | `CONTEXT-MODE-STUDY.md`（已有报告） | 仅思想 | **ELv2 限制商业使用，禁止复制代码** | 中 | 不适用 | 已研究（思想参考） |
+| 12 | aider / continue | Apache-2.0 | RepoMap / ContextRetrieval 思路对比 | `aider/repomap.py`、`continue/core/autocomplete/context/` | 仅思想 | aider 停滞；continue 为 TS 栈 | 中-高 | 无需 | 储备，不直接采用 |
+
+---
+
+## 3. 合规红线
+
+- **直接复制代码**：本轮禁止；未来任何直接复制需单独审批并在本表记录具体文件与许可证归属。
+- **LGPL-2.1（semgrep/opengrep）**：仅参考思想不采用代码；若未来链接其库需法务复核。
+- **ELv2（context-mode）**：不复制任何代码；只借鉴产品设计思想（setup 备份/回滚、doctor、基准证据化）。
+- **NOASSERTION（MCP servers 仓库）**：其官方声明"参考实现非生产级"，不得直接用于生产。
+- **Apache-2.0（OpenProof）**：若采用 Apache 项目代码，需在 NOTICE 中保留归属声明。
+
+---
+
+## 4. 待决事项
+
+1. SARIF 输出是否纳入 schema 1.1（需评估 reviewdog 格式细节与 gh code scanning 兼容）[C]。
+2. MCP Python SDK 是否引入为运行时依赖（当前零依赖是核心卖点，需慎重）[C]。
+3. betterleaks 是否作为 gitleaks 后继纳入候选（作者已转向，需跟踪）[C]。
+
+---
+
+## 5. 后续双语化需求
+
+登记表若公开，许可证与合规红线部分需英文版（法律相关措辞需谨慎）。
+
+---
+
+## 6. 批次 1 契约借鉴登记（2026-12-14；采集依据：§9 GitHub API + LICENSE 原文）
+
+| 来源 URL | 项目 / 许可 | 具体借鉴 | 复制程度 | 依赖/风险 | 审核状态 |
+|---|---|---|---|---|---|
+| https://github.com/langchain-ai/langgraph | LangGraph / MIT | `state + checkpoint + interrupt` 思想 → `DirectionChange.state` 与 `transition()` 的显式流转规则 | **仅思想** | 零依赖；不引入其运行时 | 已研究，仅思想采用 |
+| https://github.com/mem0ai/mem0 | mem0 / Apache-2.0 | 项目上下文分类思想 → `Memory.category`（chat/skill/wiki/code_graph）与 `retrieval_keys` | **仅思想** | 零依赖；不引入向量库/embedding | 已研究，仅思想采用 |
+| https://github.com/TencentCloud/TencentDB-Agent-Memory | TencentDB-Agent-Memory / MIT | 本地优先团队记忆的分类模型 → `Memory` 四分类与版本字段 | **仅思想** | 零依赖；本地文件契约 | 已研究，仅思想采用 |
+| https://github.com/open-telemetry/semantic-conventions | OTel Semantic Conventions / Apache-2.0 | GenAI `invoke_agent` / `execute_tool` 字段名 → `contract.semantic_payload()` | **仅思想** | 零依赖；只对齐字段名，不导出 OTLP | 已研究，仅思想采用 |
+| https://github.com/ag-ui-protocol/ag-ui | AG-UI / MIT | `RUN_*` / `TOOL_CALL_*` / `STATE_DELTA` 分类 → `EVENT_PROTOCOL.md` §6 对齐表 | **仅思想** | 零依赖；不引入其协议实现 | 已研究，仅思想采用 |
+| https://github.com/raga-ai-hub/RagaAI-Catalyst | RagaAI-Catalyst / Apache-2.0 | 执行轨迹时间线思想 → `DirectionAssessment.basis` 五类可追溯依据 | **仅思想** | 零依赖；不复制 UI/组件 | 已研究，仅思想采用 |
+| https://github.com/langfuse/langfuse | Langfuse / MIT Expat（`ee/` 等目录为独立商业许可） | 可观测模型思想参考；**不读取、不复制 `ee/`** | **仅思想** | 零依赖；商业许可目录明确排除 | 已研究，仅思想采用 |
+| https://github.com/langgenius/dify | Dify / 修改版 Apache-2.0 + 附加条款 | 仅登记为**不采用**：交互设计受外观专利保护，UI 不可照搬 | **仅思想**（本轮未采用） | 零依赖；不复制 UI | 已否决 UI 采用 |
+| https://github.com/n8n-io/n8n | n8n / Sustainable Use License | 仅登记为**不采用**：不复制代码 | **仅思想**（本轮未采用） | 零依赖 | 已否决代码采用 |
+| https://github.com/microsoft/autogen | AutoGen / archived | 仅历史背景，不作为本轮来源 | **仅思想**（未采用） | 零依赖 | 已否决 |
+
+本轮未直接复制任何第三方源码；未安装任何包；`pyproject.toml` 的 `dependencies` 仍为 `[]`。
+
+---
+
+## 7. 批次 2 规划与执行借鉴登记（2026-12-14）
+
+| 来源 URL | 项目 / 许可 | 具体借鉴 | 复制程度 | 依赖/风险 | 审核状态 |
+|---|---|---|---|---|---|
+| https://github.com/langchain-ai/langgraph | LangGraph / MIT | 计划步骤的显式状态与确认门控思想 → `PlanStep.needs_approval` / `goalrun._executable_steps` | **仅思想** | 零依赖；未引入其运行时 | 已研究，仅思想采用 |
+| https://github.com/open-telemetry/semantic-conventions | OTel Semantic Conventions / Apache-2.0 | `invoke_agent` / `execute_tool` 语义 → `agent.invoked` / `tool.executed` 事件接入 | **仅思想** | 零依赖；只对齐字段名 | 已研究，仅思想采用 |
+| https://github.com/ag-ui-protocol/ag-ui | AG-UI / MIT | `RUN_STARTED` / `TOOL_CALL_*` 分类 → 事件触发时机 | **仅思想** | 零依赖 | 已研究，仅思想采用 |
+
+规划器为本地规则/模板实现，未调用任何 LLM API；未复制第三方源码；
+`pyproject.toml` 的 `dependencies` 仍为 `[]`。
+
+---
+
+## 8. 批次 4 主线治理借鉴登记（2026-12-14）
+
+| 来源 URL | 项目 / 许可 | 具体借鉴 | 复制程度 | 依赖/风险 | 审核状态 |
+|---|---|---|---|---|---|
+| https://github.com/langchain-ai/langgraph | LangGraph / MIT | state + checkpoint + interrupt 思想 → `contract.DirectionChange` 状态流转与治理时间线的"已批准主线"不变量 | **仅思想** | 零依赖；未引入其运行时 | 已研究，仅思想采用 |
+| https://git-scm.com/doc | Git / GPL-2.0（仅概念） | 主线/分支/PR/合并/撤销的**命名类比** → `docs/schema.md` 概念映射表 | **仅命名类比** | 未引入 git 命令或源码；前端用 CSS 自绘分支图 | 已登记，仅概念采用 |
+| https://github.com/raga-ai-hub/RagaAI-Catalyst | RagaAI-Catalyst / Apache-2.0 | 执行轨迹时间线与 basis 思想 → `TimelineNode.basis` / `reasons` 可追溯字段 | **仅思想** | 零依赖；不复制 UI | 已研究，仅思想采用 |
+
+本轮未复制任何第三方源码；未安装任何包；`pyproject.toml` 的 `dependencies` 仍为 `[]`。
+
+---
+
+## 9. 批次 3 能力适配层与画布借鉴登记（2026-12-14）
+
+| 来源 URL | 项目 / 许可 | 具体借鉴 | 复制程度 | 依赖/风险 | 审核状态 |
+|---|---|---|---|---|---|
+| https://modelcontextprotocol.io/specification | MCP / 官方开放协议（无代码复制） | JSON-RPC `initialize` / `notifications/initialized` / `tools/call` 帧结构 → `adapters.McpStdioAdapter` 的帧构造 | **协议对齐 / 仅思想** | 零第三方 SDK、零网络；仅本地 stdio 帧，标注"设计态，未接真实 server" | 已研究，仅协议对齐采用 |
+| https://github.com/modelcontextprotocol/python-sdk | MCP Python SDK / MIT | 仅确认 NOT 采用：引入 SDK 会破坏零依赖承诺 | **未采用**（仅思想参考） | 无依赖引入 | 已否决 SDK 依赖 |
+| https://github.com/xyflow/xyflow | React Flow (@xyflow/react) / MIT | 画布沿用**项目已有依赖**（批次前已在 package.json），本轮未新增/未升级；节点位置改由 localStorage 视图状态承载 | **API 使用（非复制）** | 无新增 npm 包；位置不进入 workflow 执行定义 | 已研究，沿用现状 |
+
+本轮新增 `openproof/runtime/adapters.py`（统一 CapabilityAdapter 契约 + 真实内置 subprocess 适配器 + MCP 设计态 stdio 骨架），
+复用既有 `registry` / `manifest` / `adapter` / `mcp` / `planner`，未复制任何第三方源码；
+`pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 依赖未变。
+
+---
+
+## 10. 批次 5 连接器中心借鉴登记（2026-12-14）
+
+| 来源 URL | 项目 / 许可 | 具体借鉴 | 复制程度 | 依赖/风险 | 审核状态 |
+|---|---|---|---|---|---|
+| https://modelcontextprotocol.io/specification/2024-11-05/server/tools | MCP Servers / 开放协议（无代码复制） | 声明式连接（command/args 或 URL）、stdio + Streamable HTTP 两 transport、三帧 `initialize`/`tools/list`/`tools/call` → `mcpserver.py` 帧构造与 `connector.py` 的 `mcpServers` 配置片段 | **仅机制 / 协议对齐** | 零第三方 SDK、零网络出站；只暴露本机真实验证能力 | 已研究，仅机制借鉴采用 |
+| https://github.com/ComposioHQ/composio | Composio / MIT | `mcp:true` 一行暴露端点、provider adapter 统一多客户端、session 动态发现工具的思想 → 连接包"给 AI 的指令 + 可解析 MCP 配置 + 健康地址"自描述结构 | **仅机制** | 不接其云托管、不复制适配器源码；信任级别复用 manifest.TRUST_LEVELS | 已研究，仅机制借鉴采用 |
+| https://docs.n8n.io / https://www.activepieces.com/docs | n8n (Sustainable Use) / Activepieces (MIT+EE) | 仅确认其许可受限/含 EE，**不采用、不复制**任何代码或 UI | **未采用** | 无依赖引入 | 已否决 |
+
+本轮新增 `openproof/runtime/mcpserver.py`（MCP 三帧 + stdio/HTTP 双 transport，复用 mcp/adapter 协议常量）与
+`openproof/runtime/connector.py`（ConnectorSpec 声明 + workbuddy 样板 + 真实参数连接包 + 真握手 verify），
+复用既有 `registry` / `planner` / `goalrun` / `verdict` / `evidence` / `taskstore`，未复制任何第三方源码；
+工具调用走真实执行产出 verdict/evidence，无假 PASS；不入站调度、不接云、不付费。
+`pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 依赖未变。

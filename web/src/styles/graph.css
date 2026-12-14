@@ -1,0 +1,196 @@
+/* ---------------------------------------------------------------------------
+   React Flow, restyled for Instrument Dark.
+
+   XYFlow ships a light theme through `--xy-*` custom properties. We override
+   them here instead of fighting individual rules, so upgrades of the library do
+   not break the look. The attribution is kept -- it is the only visible credit
+   Link the MIT licence asks for in practice, and hiding it would be tacky.
+--------------------------------------------------------------------------- */
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke-default: rgba(150, 172, 200, 0.26);
+  --xy-edge-stroke-width-default: 1;
+  --xy-edge-stroke-selected-default: #4ee0c8;
+  --xy-connectionline-stroke-default: #4ee0c8;
+  --xy-attribution-background-color-default: transparent;
+  --xy-minimap-background-color-default: #0a0e13;
+  --xy-node-border-radius-default: 4px;
+  --xy-controls-button-background-color: #0e141b;
+  --xy-controls-button-background-color-hover: #131a23;
+  --xy-controls-button-color: #7e8ca0;
+  --xy-controls-button-border-color: rgba(150, 172, 200, 0.13);
+}
+
+.react-flow__background {
+  opacity: 0.85;
+}
+
+.react-flow__node {
+  font-family: inherit;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: auto;
+  box-shadow: none;
+}
+
+.react-flow__node.selected .op-node {
+  border-color: rgba(78, 224, 200, 0.75);
+  box-shadow: 0 0 0 1px rgba(78, 224, 200, 0.25);
+}
+
+.react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  min-width: 1px;
+  min-height: 1px;
+  border: 0;
+  background: transparent;
+}
+
+.react-flow__edge-text {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9px;
+  fill: #6f7d93;
+}
+
+.react-flow__edge-textbg {
+  fill: #0a0e13;
+}
+
+.react-flow__attribution {
+  background: transparent;
+  font-family: ui-monospace, monospace;
+  font-size: 9px;
+  opacity: 0.5;
+}
+
+.react-flow__attribution a {
+  color: #6f7d93;
+  text-decoration: none;
+}
+
+.react-flow__attribution a:hover {
+  color: #4ee0c8;
+}
+
+.react-flow__selection {
+  background: rgba(78, 224, 200, 0.06);
+  border: 1px dashed rgba(78, 224, 200, 0.4);
+}
+
+/* Node shells: shared by the constellation and the workflow editor. */
+.op-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(150, 172, 200, 0.22);
+  border-radius: 4px;
+  background: #0e141b;
+  padding: 6px 9px;
+  transition: border-color 120ms ease-out, background 120ms ease-out;
+  cursor: pointer;
+}
+
+.op-node:hover {
+  border-color: rgba(150, 172, 200, 0.4);
+  background: #131a23;
+}
+
+.op-node--agent {
+  background: #101820;
+  border-color: rgba(78, 224, 200, 0.34);
+}
+
+.op-node--agent:hover {
+  border-color: rgba(78, 224, 200, 0.6);
+}
+
+.op-node__mark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.op-node__mark--square {
+  border-radius: 1px;
+}
+
+.op-node__title {
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: #e7edf6;
+  white-space: nowrap;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.op-node__sub {
+  font-family: ui-monospace, monospace;
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: #6f7d93;
+  white-space: nowrap;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.op-node--workflow {
+  min-width: 132px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 11px;
+}
+
+.op-node--workflow .op-node__title {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* A workflow node's border carries its execution state, so the shape of the run
+   is readable from the canvas alone. Nothing here is optimistic: the class is
+   only applied when the server's run record says so. */
+.op-node--workflow .op-node__sub {
+  max-width: 168px;
+}
+
+.op-node--pass {
+  border-color: rgba(69, 209, 149, 0.45);
+}
+.op-node--pass:hover {
+  border-color: rgba(69, 209, 149, 0.7);
+}
+
+.op-node--running,
+.op-node--accent {
+  border-color: rgba(78, 224, 200, 0.65);
+  background: #0d1a1e;
+}
+
+.op-node--fail {
+  border-color: rgba(255, 107, 116, 0.55);
+  background: #1a1013;
+}
+
+.op-node--warn {
+  border-color: rgba(244, 189, 80, 0.5);
+}
+
+.op-node--error {
+  border-color: rgba(169, 155, 240, 0.5);
+}
+
+.op-node--skip,
+.op-node--neutral {
+  border-color: rgba(150, 172, 200, 0.3);
+  background: #0c1117;
+}

@@ -1,0 +1,77 @@
+# Source distribution contents.
+#
+# Goal: ship the source, the license and the public docs -- and NOTHING that is
+# local to a developer machine or contains synthetic credentials.
+#
+# Explicitly pruned:
+#   .deps/ .tools/          local build/analyzer binaries (hundreds of MB)
+#   .tmp-integration/       scratch scans, raw tool JSON, debug logs
+#   audit-real-scan/        audit evidence produced on one machine
+#   reports/                generated reports
+#   fixtures/               test projects containing FAKE AWS keys / tokens
+#   tests/                  test suite containing the same synthetic secrets
+#
+# The test suite and fixtures stay in the source repository; they are excluded
+# from the distribution so a published archive never contains fake credentials
+# that would trip secret scanners downstream.
+
+include LICENSE
+include README.md
+include CHANGELOG.md
+include ROADMAP.md
+include LICENSE-DECISION.md
+include CONTRIBUTING.md
+include SECURITY.md
+include pyproject.toml
+
+recursive-include openproof *.py
+recursive-include openproof/webui/static *
+recursive-include docs *.md
+
+# Marketing copy is not user documentation: it is written for a launch that has
+# not happened, and it quotes the hashes/claims of one specific build.
+prune docs/launch
+
+# The release checklist quotes the hashes of the archive it describes, so it is
+# a record OF the build, not part of it. Shipping it would freeze stale hashes
+# inside the next archive.
+exclude docs/PUBLIC-RELEASE-CHECKLIST.md
+
+# Same reasoning: this document records one specific build (hashes, command
+# output, clean-room transcript) and would go stale inside the next archive.
+exclude docs/FINAL-PRE-RELEASE-REVIEW.md
+exclude docs/FINAL-EXIT-CODE-REVIEW.md
+exclude docs/FINAL-REPORT-WRITE-REVIEW.md
+exclude docs/PUBLIC-RELEASE-READINESS.md
+exclude docs/FINAL-SELF-SCAN-AUDIT.md
+exclude docs/FINAL-BASELINE-GITDIFF-AUDIT.md
+exclude docs/FINAL-PUBLIC-RELEASE-REPORT.md
+
+# The release archive records hashes and machine-specific evidence for one
+# candidate. It belongs in the source repository, not inside the archive it
+# describes (where its hashes would be stale on the next build).
+prune docs/RELEASE-0.1.0rc1
+
+# Phase-2 evidence report records the hashes of the archive it describes.
+# Same reasoning as the release documents above: exclude it so its recorded
+# hashes cannot go stale inside a later archive.
+exclude docs/research/PHASE2-CORE-CREDIBILITY-EVIDENCE-REPORT.md
+
+# The self-scan baseline lives in THIS repository only. It acknowledges
+# OpenProof's own synthetic test fixtures and would be meaningless (and could
+# mask nothing useful) in a user's installation. Never ship it.
+exclude .openproof-baseline.json
+
+prune .deps
+prune .tools
+prune .tmp-integration
+prune audit-real-scan
+prune reports
+prune fixtures
+prune tests
+
+global-exclude *.py[cod]
+global-exclude __pycache__
+global-exclude *.log
+global-exclude *.egg-info
+global-exclude .DS_Store

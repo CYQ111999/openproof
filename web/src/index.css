@@ -1,0 +1,159 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Instrument Dark -- base layer.
+
+   The workbench keeps the report's rules: dark always, hairlines instead of
+   shadows, small radii, monospace for identifiers/numbers/time, and colour
+   reserved for state. Everything structural (sidebar, panels, tables) is
+   expressed with these five utilities so no page invents its own look.
+--------------------------------------------------------------------------- */
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    /* A 64px measurement grid, barely visible. It gives the empty page a sense
+       of scale without becoming a decoration. */
+    background-image:
+      linear-gradient(to right, rgba(150, 172, 200, 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(150, 172, 200, 0.028) 1px, transparent 1px);
+    background-size: 64px 64px;
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgba(78, 224, 200, 0.24);
+    color: #fff;
+  }
+
+  *:focus-visible {
+    outline: 1px solid #4ee0c8;
+    outline-offset: 2px;
+  }
+
+  /* Thin, dark scrollbars. Firefox gets the standard properties, WebKit the
+     pseudo elements; neither is load-bearing. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(150, 172, 200, 0.22) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(150, 172, 200, 0.18);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 8px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(150, 172, 200, 0.32);
+    background-clip: content-box;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-normal;
+    letter-spacing: -0.011em;
+  }
+
+  code, kbd, pre, samp {
+    @apply font-mono;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+}
+
+@layer components {
+  /* Panel: the only container primitive. No shadow, no 16px corner. */
+  .panel {
+    @apply rounded-md border border-line bg-surface;
+  }
+
+  .panel-head {
+    @apply flex items-center justify-between gap-3 border-b border-line-soft px-4 py-2.5;
+  }
+
+  .hairline {
+    @apply border-line;
+  }
+
+  /* Label: the small uppercase monospace caption used above every reading. */
+  .label {
+    @apply font-mono text-3xs uppercase tracking-label text-faint;
+  }
+
+  .kicker {
+    @apply font-mono text-2xs uppercase tracking-label text-muted;
+  }
+
+  /* Reading: a big number that carries a unit on the same baseline. */
+  .reading {
+    @apply font-mono text-xl tabular-nums text-ink;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  .row-hover {
+    @apply transition-colors duration-120 hover:bg-surface-2;
+  }
+
+  .link-quiet {
+    @apply text-ink-2 underline decoration-line-hard decoration-1 underline-offset-2
+      transition-colors duration-120 hover:text-accent hover:decoration-accent;
+  }
+
+  .scroll-area {
+    @apply overflow-auto overscroll-contain;
+  }
+}
+
+@layer utilities {
+  .grid-lines {
+    background-image:
+      linear-gradient(to right, rgba(150, 172, 200, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(150, 172, 200, 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+#boot {
+  transition: opacity 180ms ease-out;
+}
+
+/* Motion is a state change, never an entrance show. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

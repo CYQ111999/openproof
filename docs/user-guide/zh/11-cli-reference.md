@@ -1,0 +1,101 @@
+<!-- lang-nav -->
+> **语言：** [English](../en/11-cli-reference.md) | 简体中文
+
+# 11. 命令行参考
+
+本页对应 `0.1.0rc1` 的 `openproof scan --help`。如果某个参数不在这里，
+那它就不存在。
+
+## 11.1 命令概要
+
+```text
+openproof [--version] [--help] COMMAND ...
+openproof scan [path] [options]
+```
+
+不带命令的 `openproof` 会打印帮助并退出 `0`。
+
+## 11.2 全局选项
+
+| 选项 | 作用 |
+|---|---|
+| `-h`, `--help` | 显示帮助并退出 `0` |
+| `--version` | 打印 `openproof 0.1.0rc1` 并退出 `0` |
+
+## 11.3 `scan` 位置参数
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `path` | `.` | 项目目录。必须存在且是目录，否则退出 `2`。不要求必须是 git 仓库。 |
+
+## 11.4 `scan` 选项
+
+| 选项 | 取值 / 默认值 | 作用 |
+|---|---|---|
+| `--base BASE` | 无 | 与分支、tag 或 SHA 比较（`git diff BASE...HEAD`）。无法解析的 ref 会记录进报告，改用工作区。以 `-` 开头的 ref 会被拒绝。 |
+| `--format {text,json}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。两种模式都会写报告文件。 |
+| `--output OUTPUT` | `.` | 两个报告文件的目录，相对当前工作目录解析。不存在则创建。若已存在且是文件 → 退出 `2`。 |
+| `--no-report` | 关闭 | 不写报告文件。此时 `--output` 被忽略。 |
+| `--fail-on {none,low,medium,high,critical}` | `critical` | 当任一发现达到或超过该严重度时退出 `1`。`none` 只禁用发现门禁；`ERROR` 仍返回 `4`。 |
+| `--fail-on-incomplete` | 关闭 | 当门禁检查为 `SKIPPED` 时也退出 `4`。 |
+| `--include-path` | 关闭 | 在报告中保留本地绝对路径（默认脱敏）。 |
+| `--no-path` | 关闭 | 已废弃的空操作，为兼容保留。与 `--include-path` 互斥；向 stderr 打印警告。 |
+
+未知选项和非法值会被 argparse 拒绝，退出 `2`。
+
+## 11.5 退出码
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 扫描完成，没有内容达到阻断阈值 |
+| `1` | 扫描完成，至少一项发现达到阈值 |
+| `2` | 用法错误：参数错误、路径缺失、路径不是目录、`--output` 是文件 |
+| `3` | 扫描本身失败（内部错误） |
+| `4` | 审计无法确认安全（某项检查 `ERROR`、`FAIL` 但无发现，或配合 `--fail-on-incomplete` 时出现跳过的检查） |
+| `5` | 扫描完成，但报告无法写入 |
+
+优先级：`2` → `3` → `5` → `1` → `4` → `0`。
+
+## 11.6 stdout / stderr 契约
+
+| 模式 | stdout | stderr |
+|---|---|---|
+| `text` | 进度表、报告路径、门禁结论 | 警告、错误、报告写入失败 |
+| `json` | **一个** JSON 文档，别无他物 | 门禁行、警告、错误 |
+
+这意味着 `openproof scan . --format json --no-report | jq .` 始终能解析，
+即使退出码是 `1`、`4` 或 `5`。
+
+## 11.7 例子
+
+```bash
+openproof --version
+openproof scan
+openproof scan .
+openproof scan /path/to/project --output ./reports
+openproof scan . --base main --fail-on high
+openproof scan . --fail-on high --fail-on-incomplete
+openproof scan . --format json --no-report
+openproof scan . --no-report
+openproof scan . --include-path
+```
+
+## 11.8 作为库使用
+
+如果你想嵌入 OpenProof，这些部件都可以导入：
+
+```python
+from openproof.scanner import run_scan
+from openproof.report_generator import write_reports
+from openproof.exit_codes import evaluate
+
+result = run_scan(".")                     # ScanResult，不向 stdout 做 I/O
+write_reports(result, "reports")           # 路径隐私默认开启
+decision = evaluate(result, fail_on="high")
+print(decision.code, decision.reason)
+```
+
+`write_reports` 会就地对你传入的对象做脱敏（历史行为）。
+`evaluate` 从不修改结果，也不会向 JSON schema 添加任何内容。
+
+下一步：[CI/CD 集成](12-ci-cd.md)。

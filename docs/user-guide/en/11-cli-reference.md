@@ -1,0 +1,172 @@
+<!-- lang-nav -->
+> **Language:** English | [简体中文](../zh/11-cli-reference.md)
+
+# 11. Command-line reference
+
+This page mirrors `openproof scan --help` for `0.1.0rc1`. If a flag is not here,
+it does not exist.
+
+## 11.1 Synopsis
+
+```text
+openproof [--version] [--help] COMMAND ...
+openproof scan [path] [options]
+```
+
+`openproof` with no command prints help and exits `0`.
+
+## 11.2 Global options
+
+| Option | Effect |
+|---|---|
+| `-h`, `--help` | show help and exit `0` |
+| `--version` | print `openproof 0.1.0rc1` and exit `0` |
+
+## 11.3 `scan` positional argument
+
+| Argument | Default | Notes |
+|---|---|---|
+| `path` | `.` | Project directory. Must exist and be a directory, otherwise exit `2`. A git repository is not required. |
+
+## 11.4 `scan` options
+
+| Option | Values / default | Effect |
+|---|---|---|
+| `--base BASE` | none | Compare against a branch, tag or SHA (`git diff BASE...HEAD`). An unresolvable ref is recorded in the report and the working tree is used instead. A ref starting with `-` is rejected. |
+| `--format {text,json}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. Report files are written in both modes. |
+| `--output OUTPUT` | `.` | Directory for the two report files, resolved against the current working directory. Created if missing. If it exists and is a file → exit `2`. |
+| `--no-report` | off | Do not write report files. `--output` is then ignored. |
+| `--fail-on {none,low,medium,high,critical}` | `critical` | Exit `1` when any finding is at or above this severity. `none` disables the findings gate only; `ERROR` still yields `4`. |
+| `--fail-on-incomplete` | off | Also exit `4` when gate checks were `SKIPPED`. |
+| `--include-path` | off | Keep absolute local paths in reports (default: redacted). |
+| `--no-path` | off | Deprecated no-op, kept for compatibility. Mutually exclusive with `--include-path`; prints a warning to stderr. |
+
+Unknown options and invalid values are rejected by argparse with exit `2`.
+
+## 11.5 Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | scan completed, nothing reached the blocking threshold |
+| `1` | scan completed, at least one finding reached the threshold |
+| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file |
+| `3` | the scan itself failed (internal error) |
+| `4` | the audit could not confirm safety (a check `ERROR`, a `FAIL` with no finding, or skipped checks with `--fail-on-incomplete`) |
+| `5` | the scan finished but the reports could not be written |
+
+Precedence: `2` → `3` → `5` → `1` → `4` → `0`.
+
+## 11.6 stdout / stderr contract
+
+| Mode | stdout | stderr |
+|---|---|---|
+| `text` | progress table, report paths, gate verdict | warnings, errors, report-write failure |
+| `json` | **one** JSON document, nothing else | gate line, warnings, errors |
+
+This means `openproof scan . --format json --no-report | jq .` always parses,
+including when the exit code is `1`, `4` or `5`.
+
+## 11.7 Examples
+
+```bash
+openproof --version
+openproof scan
+openproof scan .
+openproof scan /path/to/project --output ./reports
+openproof scan . --base main --fail-on high
+openproof scan . --fail-on high --fail-on-incomplete
+openproof scan . --format json --no-report
+openproof scan . --no-report
+openproof scan . --include-path
+```
+
+## 11.8 Library use
+
+The same pieces are importable if you want to embed OpenProof:
+
+```python
+from openproof.scanner import run_scan
+from openproof.report_generator import write_reports
+from openproof.exit_codes import evaluate
+
+result = run_scan(".")                     # ScanResult, no I/O to stdout
+write_reports(result, "reports")           # path privacy is ON by default
+decision = evaluate(result, fail_on="high")
+print(decision.code, decision.reason)
+```
+
+`write_reports` redacts in place on the object you pass (historical behaviour).
+`evaluate` never mutates the result and adds nothing to the JSON schema.
+
+Next: [CI/CD integration](12-ci-cd.md).
+
+## 11.9 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
+
+These commands run *modules* and keep an auditable task record. They are the
+platform layer; `scan` remains the one-shot, in-process path.
+
+```text
+openproof module list [--json]
+openproof module validate <manifest-or-directory>
+openproof run --module <id> --capability <name> [--subject PATH] [--input NAME=PATH]
+              [--timeout SECONDS] [--fail-on-incomplete] [--no-report] [--json]
+openproof task list [--limit N] [--json]
+openproof task show <task-id> [--verify-evidence] [--json]
+openproof report --task <task-id> [--format md|html|both] [--output DIR]
+                 [--no-verify] [--json]
+openproof doctor [--json]
+```
+
+| Command | What it does | Non-zero exits |
+|---|---|---|
+| `module list` | Lists discovered modules, including the built-in `verify.builtin`, with health and rule codes | `0` |
+| `module validate` | Validates a manifest against rules `E-01`…`E-12` | `2` when any rule fails |
+| `run` | Creates a task directory, invokes one capability, records evidence, decides a verdict | task verdict (`0/1/4`), `2` module not found, `3` internal failure |
+| `task show --verify-evidence` | Re-hashes every recorded artifact and its stored copy | `4` on any mismatch |
+| `report` | Renders `<task-dir>/reports/report.md` and `.html` | `2` unknown task, `5` could not write |
+| `doctor` | Probes runtimes, modules, LLM key, license registry | `4` when a blocking probe fails |
+
+### Task states vs verdicts
+
+`queued → running → succeeded | failed | cancelled` describes *execution*.
+`PASS / WARNING / FAIL / SKIPPED / ERROR` describes *the conclusion*. They are
+independent on purpose:
+
+* `succeeded` + `ERROR` — the module ran, we could not conclude (e.g. timeout).
+* `failed` + no verdict — OpenProof could not finish the run, so no conclusion
+  is recorded. `task.json` carries `verdict: null` and a `verdict_code`.
+
+This second case is what an **evidence integrity failure** produces: if a module
+points at an artifact it never wrote, or a stored copy no longer hashes to its
+id, the task ends `failed` with exit `4`, logs `EVIDENCE_FAILED`, and keeps every
+artifact it *could* record. It never degrades to a warning.
+
+### Reports
+
+`run` writes a Markdown and an HTML report after the task record is final;
+`--no-report` skips it. The HTML file is self-contained (inline CSS, no scripts,
+no network) and marks each evidence record `verified` / `unverified`. A report
+always reflects the recorded verdict — a rendering failure is reported on stderr
+and never rewrites the task.
+
+The HTML surface is dark by design and prints three independent readings:
+**execution** (`succeeded` / `failed`), **verdict** (`PASS`…`ERROR`) and
+**evidence integrity** (`verified` / `BROKEN` / `not checked`). They are never
+merged, because "the module ran", "we concluded something" and "we can prove it"
+are three different questions. When integrity is broken a band above the verdict
+states that the run cannot be trusted; the verdict itself is not rewritten.
+
+Styling lives in `openproof/runtime/design.py` (`TOKENS`, `BASE_CSS`,
+`document()`, `badge()`, `section()`), not in the renderer. New surfaces —
+workbench, task list, evidence browser — import the same module so they differ in
+layout but not in language. `python -m pytest tests/test_runtime_report_design.py`
+pins the properties that matter: no scripts, no network references, one square
+per evidence record, one timeline node per event, and no absolute task path.
+
+### Timeouts
+
+`timeout_s` in a capability is enforced by running the module in its own process
+group and terminating the whole tree on expiry (`verify.builtin` included). A
+timeout produces `ERROR` and exit `4`, never `0`.
+
+Next: [CI/CD integration](12-ci-cd.md).

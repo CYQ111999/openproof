@@ -1,0 +1,42 @@
+{
+  "schema": "openproof.module/1",
+  "id": "demo.echo",
+  "name": "Marker Echo (demo)",
+  "version": "0.1.0",
+  "kind": "out_of_process",
+  "trust": "builtin",
+  "checks_namespace": "ext.demo.echo",
+  "runtime": {
+    "kind": "python",
+    "executable": "python",
+    "min_version": "3.9"
+  },
+  "capabilities": [
+    {
+      "name": "scan_markers",
+      "transport": "subprocess",
+      "command": [
+        "{runtime.executable}",
+        "{module.dir}/adapter.py",
+        "{input.source}",
+        "{run_dir}"
+      ],
+      "timeout_s": 60,
+      "inputs": ["source"],
+      "outputs": [],
+      "network_hosts": [],
+      "writes_workspace": false
+    }
+  ],
+  "permissions": {
+    "fs_read": [">subject", ">run_dir"],
+    "fs_write": [">run_dir"],
+    "exec": ["{runtime.executable}"],
+    "network": false
+  },
+  "license": {
+    "spdx": "MIT",
+    "upstream": "https://github.com/openproof/openproof",
+    "pinned": "0.1.0"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema": "openproof.third_party/1",
+  "updated": "2026-12-14",
+  "notes": [
+    "Versions were confirmed against the PyPI/npm JSON APIs, not a local mirror.",
+    "license_file is a snapshot we ship; null means 'not shipped yet' and is reported as a warning by doctor.",
+    "No entry may be removed without a written decision: attribution is a license obligation, not documentation."
+  ],
+  "third_party": [
+    {
+      "id": "pr-agent",
+      "name": "PR-Agent",
+      "upstream": "https://github.com/The-PR-Agent/pr-agent",
+      "pinned": "0.51.0",
+      "license_spdx": "MIT",
+      "copyright": "Copyright (c) CodiumAI / Qodo",
+      "license_file": null,
+      "license_sha256": null,
+      "integration": "subprocess",
+      "note": "Review engine. Plain-diff mode only; requires Python >=3.12 in its own venv."
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown",
+      "upstream": "https://github.com/microsoft/markitdown",
+      "pinned": "0.1.10",
+      "license_spdx": "MIT",
+      "copyright": "Copyright (c) Microsoft Corporation.",
+      "license_file": "markitdown-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "integration": "subprocess",
+      "note": "Fast path for document conversion. LICENSE file read directly from the repository."
+    },
+    {
+      "id": "docling",
+      "name": "Docling",
+      "upstream": "https://github.com/docling-project/docling",
+      "pinned": "2.158.0",
+      "license_spdx": "MIT",
+      "copyright": "Copyright (c) The Docling Contributors",
+      "license_file": null,
+      "license_sha256": null,
+      "integration": "subprocess",
+      "note": "Code is MIT per SPDX header in docling/cli/tools.py; model weights carry their own licenses."
+    },
+    {
+      "id": "playwright-mcp",
+      "name": "Playwright MCP",
+      "upstream": "https://github.com/microsoft/playwright-mcp",
+      "pinned": "0.0.87",
+      "license_spdx": "Apache-2.0",
+      "copyright": "Copyright (c) Microsoft Corporation.",
+      "license_file": null,
+      "license_sha256": null,
+      "integration": "mcp",
+      "note": "Experimental. Upstream states it is not a security boundary."
+    },
+    {
+      "id": "diff-cover",
+      "name": "diff-cover",
+      "upstream": "https://github.com/Bachmann1234/diff_cover",
+      "pinned": "12.0.0",
+      "license_spdx": "Apache-2.0",
+      "copyright": "Copyright (c) diff-cover contributors",
+      "license_file": null,
+      "license_sha256": null,
+      "integration": "subprocess",
+      "note": "Change coverage. Invoked with --diff-file so no remote branch is required."
+    }
+  ]
+}

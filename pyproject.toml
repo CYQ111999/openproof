@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openproof"
+version = "0.1.0rc1"
+description = "A Local-First Verification Layer for AI-Generated Code"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "OpenProof contributors" }]
+keywords = [
+    "security",
+    "static-analysis",
+    "secret-detection",
+    "dependency-audit",
+    "ai-generated-code",
+    "local-first",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security",
+]
+# Core tool has ZERO required dependencies. External analyzers are optional and
+# detected at runtime; missing ones are reported as SKIPPED, never as PASS.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.4", "build>=1"]
+
+[project.scripts]
+openproof = "openproof.cli:main"
+
+[tool.setuptools]
+# Nothing outside the package directory is installed. Test fixtures contain
+# synthetic secrets and must never be shipped in a wheel.
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["openproof*"]
+exclude = ["tests*", "fixtures*", "docs*"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc", "__pycache__/*", "*.log"]
+
+# The workbench bundle ships with the package so `openproof serve` works from a
+# plain `pip install` with no Node toolchain. It is build output, produced by
+# `cd web && npm run build`; the sources live in web/ and are not packaged.
+[tool.setuptools.package-data]
+"openproof.webui" = ["static/**/*"]

@@ -1,0 +1,311 @@
+# Changelog / 更新日志
+
+[English](#changelog-english) | [简体中文](#changelog-简体中文)
+
+<a id="changelog-english"></a>
+
+All notable changes to OpenProof are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[PEP 440](https://peps.python.org/pep-0440/) versions.
+
+## [0.1.0rc1] - 2026-12-10
+
+Release candidate. Local-first verification of AI-generated code: five checks
+(git changes, secrets, static analysis, dependencies, tests), an explicit risk
+engine and Markdown/JSON reports.
+
+### Added
+
+- **Baseline duplicate conflicts fail closed**: byte-identical duplicates are
+  ignored with a warning, but the same match condition with a different
+  `reason` — or the same file+line under different `rule` values (after alias
+  canonicalization) — rejects the whole baseline (`baseline_status: conflict`,
+  `baseline_conflict` in JSON/Markdown and on the terminal) and acknowledges
+  nothing. There is no "first wins" tie-break. Added 6 regression tests.
+  README §8.5 and guide 15 now state that `baseline_file_sha256` is a content
+  fingerprint, **not** a digital signature, and spell out `--no-baseline`
+  behavior in terminal/reports, risk accounting and exit codes.
+- **Baseline safety hardening and Git Diff end-to-end verification**: baseline
+  files now record their SHA-256 in both reports; duplicate entries are
+  deterministic and warned; `baseline_status` distinguishes `not-present`,
+  `active`, `invalid` and `disabled`; mixed-separator traversal is rejected on
+  every platform and a POSIX backslash is no longer treated as a separator;
+  `--no-baseline` disables all acknowledgements for high-assurance scans;
+  raw/acknowledged/effective counts are explicit in terminal, JSON and
+  Markdown output. Added `tests/test_baseline_security.py` (18 tests) and
+  `tests/test_gitdiff_e2e.py` (16 tests using real isolated git repositories).
+  Evidence: `docs/FINAL-BASELINE-GITDIFF-AUDIT.md`.
+- **Project-local secret baseline** (`openproof/baseline.py`): an opt-in
+  `.openproof-baseline.json` in the scanned project acknowledges known
+  synthetic test credentials by exact path + SHA-256 of the source line +
+  optional canonical rule + mandatory reason. Nothing is baked into the tool;
+  acknowledged findings are recorded (not deleted) in
+  `checks.secrets.metrics.acknowledged_findings` and in the Markdown report.
+  Only the `secrets` check is affected. Added `tests/test_baseline.py` (22
+  tests), `docs/user-guide/en/15-baseline.md` and README §8.5.
+- **Exit-code contract and CI gate** (`openproof/exit_codes.py`): `0` ok,
+  `1` blocking finding, `2` usage error, `3` scan failed, `4` audit could not
+  confirm safety, `5` reports could not be written. Numbers are stable and
+  documented in the README.
+- `--fail-on {none,low,medium,high,critical}` (default `critical`) and
+  `--fail-on-incomplete` CLI flags. `HIGH` and below block only when asked.
+- `tests/test_exit_codes.py` (39 tests) and `docs/FINAL-EXIT-CODE-REVIEW.md`.
+- **Staged, verified report writing** (`openproof/report_io.py`): each report is
+  written to a temporary file in the target directory, flushed and `fsync`-ed,
+  then moved onto the real name with `os.replace`. Both payloads are staged
+  before either target is touched, and a failed second commit rolls the first
+  one back. Temporary files are removed on every failure path.
+- `tests/test_report_write.py` (40 tests) and
+  `docs/FINAL-REPORT-WRITE-REVIEW.md`.
+- **Apache License 2.0** (`LICENSE`, full official text) plus
+  `docs/THIRD-PARTY.md` describing the licenses of the optional external tools.
+- **Path privacy layer** (`openproof/privacy.py`): every string field of a
+  report is sanitized, not just `project_path`.
+- `--include-path` CLI flag and `include_path=` API argument to opt out of
+  redaction.
+- `CHANGELOG.md`, `MANIFEST.in` (explicit distribution contents), and a
+  release-readiness test module (`tests/test_release_readiness.py`).
+- **User documentation** (`docs/user-guide/`, 15 pages): installation, first
+  scan, git/non-git scopes, per-language setup (Python, Node.js, Go), external
+  tools, report format, risk rules, full CLI reference, CI/CD with a GitHub
+  Actions workflow, privacy boundaries, and troubleshooting.
+- `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue templates (bug / feature) and a
+  pull-request template.
+- `docs/launch/` — release copy prepared but **not published**: one-liners,
+  repository description and topics, long-form introduction, first-release
+  notes, community post, and a runnable demo script.
+- `docs/PUBLIC-RELEASE-READINESS.md` — what was verified for public release,
+  with evidence and residual risks.
+
+### Changed
+
+- **BREAKING: the CLI no longer exits `0` when it finds a `CRITICAL` issue.**
+  A completed scan returns `1` when a finding reaches the `--fail-on` threshold
+  (default: `CRITICAL`), `4` when a check ended in `ERROR` (or, with
+  `--fail-on-incomplete`, when gate checks were skipped), and `3` when the scan
+  itself failed. Scripts that relied on the old always-`0` behaviour can pass
+  `--fail-on none`. Reports are still written in full before the code is set,
+  and no finding is removed to change it. See `docs/FINAL-EXIT-CODE-REVIEW.md`.
+- **gitleaks findings now carry a real severity.** They were all `HIGH`,
+  so the same AWS key was `CRITICAL` from the built-in detector and `HIGH`
+  from gitleaks -- and a `--fail-on critical` gate passed whenever gitleaks
+  was installed. Known credential rules (`aws-access-token`, `github-pat`,
+  `private-key`, ...) now map to `CRITICAL`, `jwt` to `MEDIUM`, unknown rules
+  stay `HIGH`.
+- **A report-write failure no longer returns `2` or `0`.** It returns the new
+  code `5` and prints `reports NOT written` with the failing file and a likely
+  cause. `2` is reserved for bad arguments, which is what it always meant.
+- **Privacy is now ON by default.** Reports contain
+  `<redacted-project-path>` / `<redacted-path>` / `<redacted-home>` instead of
+  local absolute paths. The JSON schema (`schema_version: "1.0"`) and all field
+  names are unchanged; only string values differ.
+- `--no-path` is deprecated and now a no-op (it is still accepted so existing
+  scripts do not break). Use `--include-path` for full paths.
+- `write_reports()` redacts by default for library callers as well.
+- Python test detection also recognizes a flat `test_*.py` layout, not only
+  `tests/` or a pytest config file.
+- Dependency audit now runs `osv-scanner` for manifest families that
+  `npm audit` / `pip-audit` cannot cover (e.g. `go.mod`, `Cargo.toml`), and
+  reports those manifests explicitly when no auditor can check them.
+- Fix recommendations name the concrete tool to install (ruff/bandit, pytest,
+  pip-audit/npm, gitleaks) instead of generic "install/enable the tool" text,
+  and stop suggesting a tool install when there is simply no manifest to audit.
+- Status summaries read correctly for first-time users: a non-git directory now
+  says "Not a git repository; scanned all N source file(s) instead" (it used to
+  start with "0 changed files"), and secret counts say "scanned file(s)".
+- The report paths printed at the end of a scan are relative to the current
+  directory when possible, instead of always echoing an absolute path.
+
+### Fixed
+
+- **A Python project with a `pyproject.toml` and no tests was reported as a
+  failed test suite.** pytest exits `5` when it collects nothing; that was
+  mapped to `FAIL`, and the gate then returned `4` ("cannot confirm safety") on
+  a project where nothing was wrong. Exit `5` is now `SKIPPED` ("pytest
+  collected no tests"), and pytest's `2`/`3`/`4` (interrupted, internal error,
+  usage error) are `ERROR` instead of `FAIL`. Covered by
+  `tests/test_test_runner_status.py`.
+- **A failed Markdown write used to leave a new JSON beside a stale Markdown,
+  and the CLI printed `Report generated:`.** Reports are now staged and
+  committed, the pair is rolled back on a partial failure, and the process
+  exits `5` instead of claiming success. `write_text` also truncated the
+  previous report before writing, so a crash could destroy a valid report.
+- **The report-write error message echoed absolute paths.** `os.replace`
+  embeds both full paths in its message; only the errno and the system text are
+  kept now, so a pasted terminal transcript stays path-private.
+- Hidden files such as `.env` were mangled to `env` by `str.lstrip("./")`,
+  so the file most likely to contain a real secret was never scanned.
+- **Whole-project scans skipped credential files entirely.** A non-git fallback
+  scan filtered out `.env`, `.npmrc`, `.pypirc`, `.netrc`, `id_rsa*` and key
+  material, so `Secret Detection` could report PASS without reading them. They
+  are now discovered and secret-scanned (regression:
+  `tests/test_public_release_checks.py`).
+- **Dotenv syntax was invisible to the built-in detector.** `SECRET_KEY=value`
+  (no quotes) did not match the quoted-value rule, so scanning `.env` found
+  nothing. Credential files are now also checked for dotenv-style assignments
+  (`MEDIUM` / `possible` confidence); the rule is scoped to credential files so
+  ordinary source code keeps the stricter quoted-value rule.
+- `npm audit` reporting `ENOLOCK` is classified by the actual filesystem state:
+  no lockfile at all is `SKIPPED`, but a lockfile that exists and cannot be read
+  is `ERROR` (it used to claim the lockfile was missing).
+- A failed `git diff <base>...HEAD` (e.g. no merge base) was silently treated
+  as "no changes"; the failure is now recorded in the report note.
+- The test fixture's test module could not be imported, so its deliberate
+  failure never executed; a `conftest.py` now makes the fixture importable.
+- `pyproject.toml` used a placeholder license and a legacy license classifier;
+  it now uses the PEP 639 license expression and ships `LICENSE` in the wheel.
+
+### Security
+
+- npm lifecycle hooks (`pre*`/`post*`) and `.npmrc` `script-shell` /
+  `node-options` overrides are rejected before any test command runs; verified
+  with a marker file that the hook never executes.
+- Raw tool output is redacted for secrets and for local absolute paths before
+  it reaches a report.
+
+## [0.1.0] - unreleased
+
+First public version, superseded by `0.1.0rc1`. No artifacts were published.
+
+
+---
+
+<a id="changelog-简体中文"></a>
+
+# 更新日志
+
+[English](#changelog-english) | [简体中文](#changelog-简体中文)
+
+OpenProof 的所有重要变更都记录于此。格式遵循
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本遵循
+[PEP 440](https://peps.python.org/pep-0440/)。
+
+## [0.1.0rc1] - 2026-12-10
+
+发布候选版。对 AI 生成代码进行本地优先验证：五项检查（git 改动、密钥、
+静态分析、依赖、测试）、明确的风险引擎以及 Markdown/JSON 报告。
+
+### 新增
+
+- **Baseline 重复项冲突时安全地失败**：逐字节相同的重复项会被警告并忽略，
+  但相同匹配条件配不同 `reason`，或相同文件+行配不同 `rule` 值（别名规范化
+  后）——会拒绝整份 baseline（`baseline_status: conflict`，JSON/Markdown 和
+  终端中的 `baseline_conflict`），且不认可任何内容。没有"第一条胜出"的裁决。
+  新增 6 项回归测试。README §13 和指南 15 现在说明 `baseline_file_sha256`
+  是内容指纹，**不是**数字签名，并详述 `--no-baseline` 在终端/报告、风险
+  核算和退出码上的行为。
+- **Baseline 安全加固与 Git Diff 端到端验证**：baseline 文件现在在两份报告中
+  记录其 SHA-256；重复记录确定性地被警告；`baseline_status` 区分
+  `not-present`、`active`、`invalid` 和 `disabled`；各平台都拒绝混合分隔符
+  的路径穿越，POSIX 上反斜杠不再被当作分隔符；`--no-baseline` 为高保障扫描
+  禁用所有认可；raw/acknowledged/effective 计数在终端、JSON 和 Markdown 中
+  明确显示。新增 `tests/test_baseline_security.py`（18 项）和
+  `tests/test_gitdiff_e2e.py`（16 项，使用真实隔离 git 仓库）。证据：
+  `docs/FINAL-BASELINE-GITDIFF-AUDIT.md`。
+- **项目本地密钥 baseline**（`openproof/baseline.py`）：在被扫描项目中选择
+  加入 `.openproof-baseline.json`，可按精确路径 + 源码行 SHA-256 + 可选规范规则
+  + 必需理由认可已知的合成测试凭据。工具中不内置任何东西；被认可的发现会
+  被记录（而非删除）在 `checks.secrets.metrics.acknowledged_findings` 和
+  Markdown 报告中。只有 `secrets` 检查受影响。新增 `tests/test_baseline.py`
+  （22 项）、`docs/user-guide/zh/15-baseline.md` 和 README §13。
+- **退出码契约与 CI 门禁**（`openproof/exit_codes.py`）：`0` 通过、`1` 命中
+  阻断项、`2` 用法错误、`3` 扫描失败、`4` 无法确认安全、`5` 报告无法写入。
+  编号稳定并记录在 README 中。
+- `--fail-on {none,low,medium,high,critical}`（默认 `critical`）和
+  `--fail-on-incomplete` CLI 参数。`HIGH` 及以下仅在显式要求时阻断。
+- `tests/test_exit_codes.py`（39 项）和 `docs/FINAL-EXIT-CODE-REVIEW.md`。
+- **分阶段、经过校验的报告写入**（`openproof/report_io.py`）：每份报告写入
+  目标目录的临时文件，flush 并 `fsync`，再用 `os.replace` 移到正式名。两份
+  内容都在任一目标被触碰前暂存，第二个提交失败会回滚第一个。所有失败路径
+  都会删除临时文件。
+- `tests/test_report_write.py`（40 项）和
+  `docs/FINAL-REPORT-WRITE-REVIEW.md`。
+- **Apache License 2.0**（`LICENSE`，官方完整文本）以及描述可选外部工具许可证
+  的 `docs/THIRD-PARTY.md`。
+- **路径隐私层**（`openproof/privacy.py`）：报告的每一个字符串字段都会被
+  脱敏，而不只是 `project_path`。
+- `--include-path` CLI 参数和 `include_path=` API 参数，用于退出脱敏。
+- `CHANGELOG.md`、`MANIFEST.in`（明确的发布包内容），以及发布就绪测试模块
+  （`tests/test_release_readiness.py`）。
+- **用户文档**（`docs/user-guide/`，15 页）：安装、第一次扫描、git/非 git 范围、
+  按语言配置（Python、Node.js、Go）、外部工具、报告格式、风险规则、完整 CLI
+  参考、含 GitHub Actions 工作流的 CI/CD、隐私边界和故障排查。现已有中英文
+  双语版本（`en/` 与 `zh/`）。
+- `CONTRIBUTING.md`、`SECURITY.md`、GitHub issue 模板（bug / 功能）和 PR 模板。
+- `docs/launch/` —— 发布文案已准备但**未发布**：一句话介绍、仓库描述与
+  topics、长篇介绍、首发说明、社区帖和可运行的演示脚本。
+- `docs/PUBLIC-RELEASE-READINESS.md` —— 公开发布验证了什么，附证据和剩余风险。
+
+### 变更
+
+- **破坏性变更：CLI 发现 `CRITICAL` 时不再退出 `0`。** 完成的扫描在发现达到
+  `--fail-on` 阈值（默认 `CRITICAL`）时返回 `1`，检查以 `ERROR` 结束时（或配合
+  `--fail-on-incomplete` 时门禁检查被跳过）返回 `4`，扫描本身失败时返回 `3`。
+  依赖旧的"总是 `0`"行为的脚本可传 `--fail-on none`。报告仍在设置退出码前
+  完整写入，且不会为改变退出码而移除发现。见 `docs/FINAL-EXIT-CODE-REVIEW.md`。
+- **gitleaks 发现现在带真实严重度。** 此前它们全是 `HIGH`，于是同一个 AWS key
+  在内置检测器是 `CRITICAL`、在 gitleaks 是 `HIGH`——而安装 gitleaks 时
+  `--fail-on critical` 门禁反而通过。已知凭据规则（`aws-access-token`、
+  `github-pat`、`private-key` 等）现在映射为 `CRITICAL`，`jwt` 为 `MEDIUM`，
+  未知规则保持 `HIGH`。
+- **报告写入失败不再返回 `2` 或 `0`。** 它返回新编号 `5`，并打印
+  `reports NOT written` 及失败文件和可能原因。`2` 保留给错误参数，这也是它
+  一直的含义。
+- **隐私现在默认开启。** 报告用 `<redacted-project-path>` / `<redacted-path>` /
+  `<redacted-home>` 替代本机绝对路径。JSON schema（`schema_version: "1.0"`）
+  和所有字段名不变；只有字符串值不同。
+- `--no-path` 已弃用且现在是空操作（仍被接受，以免破坏已有脚本）。要完整路径
+  请用 `--include-path`。
+- `write_reports()` 对库调用者也默认脱敏。
+- Python 测试检测除 `tests/` 和 pytest 配置文件外，也识别扁平的 `test_*.py` 布局。
+- 依赖审计现在对 `npm audit` / `pip-audit` 无法覆盖的清单类型（如 `go.mod`、
+  `Cargo.toml`）运行 `osv-scanner`，并在没有审计器能检查时明确列出这些清单。
+- 修复建议会指出要安装的具体工具（ruff/bandit、pytest、pip-audit/npm、
+  gitleaks），而不是笼统的"安装/启用工具"；当根本没有待审计清单时也不再建议
+  安装工具。
+- 状态摘要对首次使用者更准确：非 git 目录现在说 "Not a git repository;
+  scanned all N source file(s) instead"（此前以 "0 changed files" 开头），
+  密钥计数会说 "scanned file(s)"。
+- 扫描末尾打印的报告路径尽可能相对当前目录，而不是总是回显绝对路径。
+
+### 修复
+
+- **带 `pyproject.toml` 且没有测试的 Python 项目曾被报告为测试套件失败。**
+  pytest 收集不到内容时退出 `5`，此前被映射为 `FAIL`，于是门禁在一个没有任何
+  问题的项目上返回 `4`（"无法确认安全"）。现在退出 `5` 是 `SKIPPED`
+  （"pytest collected no tests"），pytest 的 `2`/`3`/`4`（中断、内部错误、
+  用法错误）是 `ERROR` 而非 `FAIL`。由 `tests/test_test_runner_status.py` 覆盖。
+- **Markdown 写入失败曾留下新 JSON 挨着旧 Markdown，且 CLI 打印
+  `Report generated:`。** 现在报告会暂存并提交，部分失败时成对回滚，进程
+  退出 `5` 而不是声称成功。`write_text` 此前还会在写入前截断旧报告，崩溃可能
+  毁掉一份有效报告。
+- **报告写入错误消息曾回显绝对路径。** `os.replace` 会把两个完整路径嵌入消息；
+  现在只保留 errno 和系统文本，因此粘贴的终端记录保持路径隐私。
+- 像 `.env` 这样的隐藏文件曾被 `str.lstrip("./")` 破坏成 `env`，因此最可能含
+  真实密钥的文件从未被扫描。
+- **全项目扫描曾完全跳过凭据文件。** 非 git 回退扫描会过滤掉 `.env`、
+  `.npmrc`、`.pypirc`、`.netrc`、`id_rsa*` 和密钥材料，使 `Secret Detection`
+  在没读取它们的情况下报告 PASS。现在它们会被发现并做密钥扫描（回归测试：
+  `tests/test_public_release_checks.py`）。
+- **dotenv 语法对内置检测器不可见。** `SECRET_KEY=value`（无引号）不匹配带引号
+  值的规则，因此扫描 `.env` 一无所获。凭据文件现在也检查 dotenv 式赋值
+  （`MEDIUM` / `possible` 置信度）；该规则限定在凭据文件内，普通源码继续用
+  更严格的带引号值规则。
+- `npm audit` 报 `ENOLOCK` 时按真实文件系统状态分类：完全没有锁文件是
+  `SKIPPED`，但锁文件存在却无法读取是 `ERROR`（此前错误地声称锁文件缺失）。
+- `git diff <base>...HEAD` 失败（例如没有合并基点）此前被静默当作"没有改动"；
+  现在失败会记录进报告注记。
+- 测试夹具的测试模块无法导入，导致其刻意设置的失败从未执行；现在用
+  `conftest.py` 使夹具可导入。
+- `pyproject.toml` 此前用占位许可证和旧式许可证 classifier；现在使用 PEP 639
+  许可证表达式，并在 wheel 中附带 `LICENSE`。
+
+### 安全
+
+- npm 生命周期钩子（`pre*`/`post*`）和 `.npmrc` 的 `script-shell` /
+  `node-options` 覆盖会在任何测试命令运行前被拒绝；已用标记文件验证钩子从不执行。
+- 原始工具输出在进入报告前会做密钥脱敏和本机绝对路径脱敏。
+
+## [0.1.0] - 未发布
+
+首个公开版本，已被 `0.1.0rc1` 取代。未发布任何产物。
