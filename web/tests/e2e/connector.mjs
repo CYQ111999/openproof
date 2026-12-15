@@ -49,6 +49,7 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 980 
 const page = await context.newPage()
 const consoleErrors = []
 const verifyRequests = []
+const callRequests = []
 page.on('pageerror', (error) => consoleErrors.push(String(error)))
 page.on('console', (message) => {
   if (message.type() === 'error') consoleErrors.push(message.text())
@@ -56,6 +57,9 @@ page.on('console', (message) => {
 page.on('request', (request) => {
   if (request.url().includes('/api/connectors/verify')) {
     verifyRequests.push(request.postData() || '{}')
+  }
+  if (request.method() === 'GET' && request.url().includes('/api/connector/calls')) {
+    callRequests.push(request.url())
   }
 })
 
@@ -98,6 +102,30 @@ try {
   const callsText = await page.locator('#mcp-calls').innerText()
   check('page shows real call record', callsText.includes(callResult?.task_id ?? '__none__'), callsText.slice(0, 200))
   check('page marks call source', /未标注来源的工具调用|Unattributed tool call/.test(callsText), callsText.slice(0, 200))
+
+  // 3b) manual refresh re-reads the canonical call history; a newer call lands first
+  const refreshButton = page.locator('#calls-refresh')
+  await refreshButton.waitFor({ timeout: 10000 })
+  check('refresh button visible', await refreshButton.isVisible())
+  const beforeRefresh = callRequests.length
+  const second = await api('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'openproof_scan', arguments: { subject } },
+  })
+  const secondTask = second?.result?.structuredContent?.task_id
+  check('second real mcp call has task id', Boolean(secondTask))
+  await refreshButton.click()
+  await page.waitForFunction((tid) => {
+    const el = document.querySelector('#mcp-calls')
+    return Boolean(el && tid && el.innerText.includes(tid))
+  }, secondTask, { timeout: 20000 })
+  check('refresh triggers real calls request', callRequests.length > beforeRefresh,
+    `${beforeRefresh} -> ${callRequests.length}`)
+  const refreshedText = await page.locator('#mcp-calls').innerText()
+  const newestAt = refreshedText.indexOf(secondTask ?? '__none__')
+  const olderAt = refreshedText.indexOf(callResult?.task_id ?? '__none__')
+  check('refreshed view puts newest call first', newestAt >= 0 && olderAt >= 0 && newestAt < olderAt,
+    refreshedText.slice(0, 240))
 
   // 4) HTTP transport selection drives an HTTP verify handshake
   await page.getByRole('button', { name: 'Streamable HTTP' }).first().click()

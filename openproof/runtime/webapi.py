@@ -1058,7 +1058,12 @@ def connector_calls(root: Path, *, limit: int = 50) -> Dict[str, Any]:
         raise ApiError(HTTPStatus.BAD_REQUEST, "limit must be an integer",
                        "bad_request") from exc
     limit = max(1, min(limit, 200))
-    recent = eventbus.query(root, event_type="mcp.tool.called", limit=limit)
+    # eventbus.query() walks the stream from the oldest event and stops at
+    # ``limit``; asking it for only ``limit`` rows would return the stalest
+    # batch. Read the full matching set, keep the tail, then reverse so the
+    # caller always gets "latest N, newest first".
+    matched = eventbus.query(root, event_type="mcp.tool.called", limit=None)
+    recent = matched[-limit:]
     calls: List[Dict[str, Any]] = []
     for event in reversed(recent):
         payload = event.get("payload") or event.get("data") or {}

@@ -683,6 +683,8 @@
     "refresh": "Re-verify",
     "calls_title": "Recent MCP calls",
     "calls_note": "This page shows OpenProof tool calls and evidence. External AI chat transcripts are not stored here; transcripts need a separate privacy-boundary task.",
+    "calls_refresh": "Refresh calls",
+    "calls_refreshing": "Refreshing…",
     "calls_empty_title": "No MCP calls yet",
     "calls_empty_hint": "Only real MCP tools/call invocations appear here; local workflow calls are not counted.",
     "calls_unattributed": "Unattributed tool call",

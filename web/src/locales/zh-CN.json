@@ -683,6 +683,8 @@
     "refresh": "重新验证",
     "calls_title": "最近 MCP 调用",
     "calls_note": "本页显示 OpenProof 工具调用与证据，不存储外部 AI 聊天正文；如需 transcript 需另立隐私边界任务。",
+    "calls_refresh": "刷新调用记录",
+    "calls_refreshing": "刷新中…",
     "calls_empty_title": "暂无 MCP 调用记录",
     "calls_empty_hint": "只有真实 MCP tools/call 才会出现在这里；本地工作流调用不会计入。",
     "calls_unattributed": "未标注来源的工具调用",

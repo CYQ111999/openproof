@@ -197,7 +197,15 @@ function ConnectorCard({
   )
 }
 
-function McpCallsPanel({ state }: { state: McpCallsResponse | null }) {
+function McpCallsPanel({
+  state,
+  refreshing,
+  onRefresh,
+}: {
+  state: McpCallsResponse | null
+  refreshing: boolean
+  onRefresh: () => void
+}) {
   const { t } = useTranslation()
   const calls: McpCallRecord[] = state?.calls ?? []
   const columns = [
@@ -216,7 +224,18 @@ function McpCallsPanel({ state }: { state: McpCallsResponse | null }) {
       title={<span className="flex items-center gap-2"><Server size={13} className="text-accent" />{t('connectors.calls_title')}</span>}
       meta={`${calls.length}`}
     >
-      <p className="text-[11.5px] leading-relaxed text-faint">{t('connectors.calls_note')}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-[68ch] text-[11.5px] leading-relaxed text-faint">{t('connectors.calls_note')}</p>
+        <Button
+          id="calls-refresh"
+          size="sm"
+          icon={<RefreshCw size={12} />}
+          loading={refreshing}
+          onClick={onRefresh}
+        >
+          {refreshing ? t('connectors.calls_refreshing') : t('connectors.calls_refresh')}
+        </Button>
+      </div>
       {calls.length === 0 ? (
         <div className="mt-3">
           <EmptyState
@@ -340,7 +359,11 @@ export function ConnectorPage() {
       ) : calls.loading && !calls.data ? (
         <Panel><div className="p-4 font-mono text-3xs text-faint">{t('connectors.loading')}</div></Panel>
       ) : (
-        <McpCallsPanel state={calls.data} />
+        <McpCallsPanel
+          state={calls.data}
+          refreshing={calls.refreshing}
+          onRefresh={calls.refresh}
+        />
       )}
 
       {verifyError ? <p className="font-mono text-3xs text-fail">{verifyError}</p> : null}

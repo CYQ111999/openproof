@@ -374,6 +374,60 @@ def test_connector_calls_empty_state_is_real(server):
     assert payload["demo"] is False
 
 
+def _publish_mcp_call(root, tool, *, task_id):
+    from openproof.runtime import events as eventbus
+
+    return eventbus.publish(root, "mcp.tool.called", task_id=task_id, payload={
+        "tool": tool, "verdict": "SKIPPED", "task_id": task_id,
+        "evidence_count": 0, "transport": "streamable_http",
+        "call_source": "mcp_jsonrpc_tools_call",
+        "client_identity": "unattributed", "is_error": False,
+    })
+
+
+def test_connector_calls_limit_returns_latest_two(server):
+    for index in (1, 2, 3):
+        _publish_mcp_call(server.root, f"t{index}", task_id=f"task-{index}")
+    status, payload = _get(server, "/api/connector/calls?limit=2")
+    assert status == 200
+    assert [call["tool"] for call in payload["calls"]] == ["t3", "t2"]
+    assert payload["total"] == 2
+
+
+def test_connector_calls_limit_larger_than_total_returns_all_newest_first(server):
+    for index in (1, 2, 3):
+        _publish_mcp_call(server.root, f"t{index}", task_id=f"task-{index}")
+    status, payload = _get(server, "/api/connector/calls?limit=10")
+    assert status == 200
+    assert [call["tool"] for call in payload["calls"]] == ["t3", "t2", "t1"]
+    assert payload["total"] == 3
+
+
+def test_connector_calls_limit_one_returns_newest(server):
+    for index in (1, 2, 3):
+        _publish_mcp_call(server.root, f"t{index}", task_id=f"task-{index}")
+    status, payload = _get(server, "/api/connector/calls?limit=1")
+    assert status == 200
+    assert [call["tool"] for call in payload["calls"]] == ["t3"]
+    assert payload["total"] == 1
+
+
+def test_connector_calls_default_order_and_clamped_limit(server):
+    for index in (1, 2, 3):
+        _publish_mcp_call(server.root, f"t{index}", task_id=f"task-{index}")
+    status, payload = _get(server, "/api/connector/calls")
+    assert status == 200
+    assert [call["tool"] for call in payload["calls"]] == ["t3", "t2", "t1"]
+
+    status, clamped = _get(server, "/api/connector/calls?limit=0")
+    assert status == 200
+    assert [call["tool"] for call in clamped["calls"]] == ["t3"]
+
+    status, fallback = _get(server, "/api/connector/calls?limit=abc")
+    assert status == 200
+    assert [call["tool"] for call in fallback["calls"]] == ["t3", "t2", "t1"]
+
+
 # ---------------------------------------------------------------------------
 # Streamable HTTP transport
 # ---------------------------------------------------------------------------
