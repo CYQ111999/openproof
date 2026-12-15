@@ -43,9 +43,9 @@
 
 ## 回归证据
 
-- `PYTHONPATH=".deps;." python -m pytest tests/test_connector.py -q`：48 passed。
-- `PYTHONPATH=".deps;." python -m pytest tests -q`：**763 passed, 2 skipped, 78 subtests passed in 234.30s；`PYTEST_EXIT=0`**（单独复跑）。
-- `node web/tests/e2e/connector.mjs http://127.0.0.1:8795`：**75/75 checks passed**。
+- `PYTHONPATH=".deps;." python -m pytest tests/test_connector.py -q`：**48 passed in 30.69s；`SPEC_EXIT=0`**（本轮真跑）。
+- `PYTHONPATH=".deps;." python -m pytest tests -q`：**763 passed, 2 skipped, 78 subtests passed in 221.13s；`PYTEST_EXIT=0`**（本轮真跑）。
+- `WorkbenchServer(("127.0.0.1", 0))` 动态端口本轮分配 `55301`；`node web/tests/e2e/connector.mjs http://127.0.0.1:55301`：**75/75 checks passed，`E2E_EXIT=0`**。
 - 前端截图（真实渲染）：`D:/workbuddy工作文档/_shots/connector-portable-check/connector-page.png`。
 
 ## 变更边界
