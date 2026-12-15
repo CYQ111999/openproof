@@ -21,6 +21,13 @@ from openproof.runtime.evidence import EvidenceStore
 from openproof.runtime.manifest import TRUST_LEVELS
 from openproof.runtime.taskstore import find_task_directory
 
+TOOL_NAMES = [
+    mcpserver.MCP_TOOL_SCAN,
+    mcpserver.MCP_TOOL_TASK_LIST,
+    mcpserver.MCP_TOOL_TASK_GET,
+    mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE,
+]
+
 
 # ---------------------------------------------------------------------------
 # fixtures
@@ -205,7 +212,7 @@ def test_mcp_initialize_and_tools_list_frames(home):
         home, {"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
     listed = mcpserver.dispatch(
         home, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-    assert [t["name"] for t in listed["result"]["tools"]] == [mcpserver.MCP_TOOL_SCAN]
+    assert [t["name"] for t in listed["result"]["tools"]] == TOOL_NAMES
     schema = listed["result"]["tools"][0]["inputSchema"]
     assert schema["required"] == ["subject"]
 
@@ -277,7 +284,7 @@ def test_stdio_transport_real_handshake(home):
         })
         session.notify("notifications/initialized", {})
         tools = session.rpc("tools/list", {})
-        assert [t["name"] for t in tools["tools"]] == [mcpserver.MCP_TOOL_SCAN]
+        assert [t["name"] for t in tools["tools"]] == TOOL_NAMES
     finally:
         session.close()
 
@@ -453,7 +460,7 @@ def test_http_mcp_get_discovery(server):
     assert payload["demo"] is False
     assert payload["name"] == mcpserver.SERVER_NAME
     assert payload["protocol_version"] == mcpserver.PROTOCOL_VERSION
-    assert [t["name"] for t in payload["tools"]] == [mcpserver.MCP_TOOL_SCAN]
+    assert [t["name"] for t in payload["tools"]] == TOOL_NAMES
 
 
 def test_http_mcp_post_three_frames_and_real_evidence(server, subject):
@@ -465,7 +472,7 @@ def test_http_mcp_post_three_frames_and_real_evidence(server, subject):
     status, listed = _post(server, "/api/mcp", {
         "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     assert status == 200
-    assert [t["name"] for t in listed["result"]["tools"]] == [mcpserver.MCP_TOOL_SCAN]
+    assert [t["name"] for t in listed["result"]["tools"]] == TOOL_NAMES
 
     status, called = _post(server, "/api/mcp", {
         "jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -780,3 +787,260 @@ def test_exposed_capability_is_discoverable_by_planner(home, subject):
         c.name == "scan" for c in entries["verify.builtin"].manifest.capabilities)
     plan = planner.build_plan("verify the project", subject=subject, root=home)
     assert plan.steps
+
+
+# ---------------------------------------------------------------------------
+# v3: read-only MCP tool surface + call-source compatibility
+# ---------------------------------------------------------------------------
+
+def _call_tool(root, name, arguments):
+    response = mcpserver.dispatch(root, {
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    })
+    return response["result"]
+
+
+def test_tools_list_exposes_readonly_tools_with_valid_schemas(home):
+    from openproof.runtime import mcp
+
+    listed = mcpserver.dispatch(home, {
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+    tools = listed["result"]["tools"]
+    assert [t["name"] for t in tools] == TOOL_NAMES
+    by_name = {t["name"]: t for t in tools}
+    for tool in tools:
+        assert tool["description"].strip()
+        schema = tool["inputSchema"]
+        assert schema["type"] == "object"
+        assert schema["additionalProperties"] is False
+        assert isinstance(schema["properties"], dict)
+
+    task_list_schema = by_name[mcpserver.MCP_TOOL_TASK_LIST]["inputSchema"]
+    limit = task_list_schema["properties"]["limit"]
+    assert limit["type"] == "integer"
+    assert limit["minimum"] == 1 and limit["maximum"] == 50 and limit["default"] == 10
+    assert task_list_schema["properties"]["status"]["enum"] == [
+        "queued", "running", "succeeded", "failed", "cancelled"]
+
+    task_get_schema = by_name[mcpserver.MCP_TOOL_TASK_GET]["inputSchema"]
+    assert task_get_schema["required"] == ["task_id"]
+    timeline_schema = by_name[mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE]["inputSchema"]
+    assert timeline_schema["properties"]["limit"]["minimum"] == 1
+    assert timeline_schema["properties"]["limit"]["maximum"] == 50
+    assert timeline_schema["properties"]["limit"]["default"] == 20
+
+    # The schemas are parseable by the MCP argument validator.
+    mcp.validate_arguments(task_list_schema, {})
+    mcp.validate_arguments(task_list_schema, {"limit": 5, "status": "succeeded"})
+    mcp.validate_arguments(task_get_schema, {"task_id": "t-1"})
+    mcp.validate_arguments(timeline_schema, {"limit": 20})
+    with pytest.raises(mcp.MCPError):
+        mcp.validate_arguments(task_list_schema, {"unknown": 1})
+
+
+def test_task_list_empty_and_real_tasks_with_filter_and_limit(home, subject):
+    empty = _call_tool(home, mcpserver.MCP_TOOL_TASK_LIST, {})
+    assert empty["isError"] is False
+    structured = empty["structuredContent"]
+    assert structured["tasks"] == []
+    assert structured["count"] == 0 and structured["total"] == 0
+    assert structured["verdict"] == "N/A"
+    assert structured["demo"] is False
+
+    scanned = _call_tool(home, mcpserver.MCP_TOOL_SCAN, {"subject": str(subject)})
+    scanned_structured = scanned["structuredContent"]
+    task_id = scanned_structured["task_id"]
+    assert task_id and task_id not in structured["tasks"]
+
+    listed = _call_tool(home, mcpserver.MCP_TOOL_TASK_LIST, {"limit": 10})
+    assert listed["isError"] is False
+    payload = listed["structuredContent"]
+    assert payload["total"] == len(payload["tasks"]) >= 1
+    row = next(t for t in payload["tasks"] if t["task_id"] == task_id)
+    assert row["verdict"] == scanned_structured["verdict"]
+    assert row["state"] in ("queued", "running", "succeeded", "failed", "cancelled")
+    assert row["subject_label"] == subject.name
+    assert row["created_at"] and row["updated_at"]
+    assert str(subject) not in json.dumps(payload)
+
+    filtered = _call_tool(home, mcpserver.MCP_TOOL_TASK_LIST, {
+        "status": row["state"], "limit": 50})
+    assert filtered["isError"] is False
+    filtered_tasks = filtered["structuredContent"]["tasks"]
+    assert any(t["task_id"] == task_id for t in filtered_tasks)
+    assert all(t["state"] == row["state"] for t in filtered_tasks)
+
+    limited = _call_tool(home, mcpserver.MCP_TOOL_TASK_LIST, {"limit": 1})
+    assert len(limited["structuredContent"]["tasks"]) == 1
+
+
+def test_readonly_tool_invalid_arguments_are_real_errors(home):
+    cases = [
+        (mcpserver.MCP_TOOL_TASK_LIST, {"limit": 0}),
+        (mcpserver.MCP_TOOL_TASK_LIST, {"limit": 51}),
+        (mcpserver.MCP_TOOL_TASK_LIST, {"limit": "ten"}),
+        (mcpserver.MCP_TOOL_TASK_LIST, {"status": "bogus"}),
+        (mcpserver.MCP_TOOL_TASK_LIST, {"bogus": 1}),
+        (mcpserver.MCP_TOOL_TASK_GET, {}),
+        (mcpserver.MCP_TOOL_TASK_GET, {"task_id": ""}),
+        (mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"limit": 0}),
+        (mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"limit": 51}),
+        (mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"extra": True}),
+    ]
+    for tool, arguments in cases:
+        result = _call_tool(home, tool, arguments)
+        assert result["isError"] is True, (tool, arguments)
+        assert result["structuredContent"]["demo"] is False
+
+
+def test_task_get_returns_real_task_and_evidence_metadata(home, subject):
+    missing = _call_tool(home, mcpserver.MCP_TOOL_TASK_GET,
+                         {"task_id": "t-missing-000"})
+    assert missing["isError"] is True
+    assert "not found" in missing["content"][0]["text"]
+
+    traversal = _call_tool(home, mcpserver.MCP_TOOL_TASK_GET,
+                           {"task_id": "../../etc/passwd"})
+    assert traversal["isError"] is True
+
+    scanned = _call_tool(home, mcpserver.MCP_TOOL_SCAN, {"subject": str(subject)})
+    scanned_structured = scanned["structuredContent"]
+    task_id = scanned_structured["task_id"]
+    assert task_id
+
+    result = _call_tool(home, mcpserver.MCP_TOOL_TASK_GET, {"task_id": task_id})
+    assert result["isError"] is False
+    detail = result["structuredContent"]
+    assert detail["verdict"] == "N/A"
+    assert detail["task_verdict"] == scanned_structured["verdict"]
+    assert detail["task"]["task_id"] == task_id
+    assert detail["task"]["verdict"] == scanned_structured["verdict"]
+    assert detail["evidence_count"] == len(detail["evidence"]) >= 1
+    directory = find_task_directory(task_id, home)
+    store = EvidenceStore(directory)
+    real_ids = {record.evidence_id for record in store.all()}
+    assert {item["evidence_id"] for item in detail["evidence"]} == real_ids
+    for item in detail["evidence"]:
+        assert item["type"]
+        assert len(item["sha256"]) == 64
+        assert item["integrity"] == "ok"
+    assert str(subject) not in json.dumps(detail)
+
+
+def test_governance_timeline_empty_real_nodes_and_limit(home, subject, tmp_path):
+    empty = _call_tool(home, mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {})
+    assert empty["isError"] is False
+    structured = empty["structuredContent"]
+    assert structured["nodes"] == []
+    assert structured["node_count"] == 0 and structured["total"] == 0
+    assert structured["counts"]["total"] == 0
+    assert structured["verdict"] == "N/A"
+    assert structured["demo"] is False
+
+    scanned = _call_tool(home, mcpserver.MCP_TOOL_SCAN, {"subject": str(subject)})
+    assert scanned["structuredContent"]["task_id"]
+    other = tmp_path / "subject-two"
+    other.mkdir()
+    (other / "b.py").write_text("print('b')\n", encoding="utf-8")
+    second = _call_tool(home, mcpserver.MCP_TOOL_SCAN, {"subject": str(other)})
+    assert second["structuredContent"]["task_id"]
+
+    full = _call_tool(home, mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"limit": 50})
+    assert full["isError"] is False
+    all_structured = full["structuredContent"]
+    assert all_structured["total"] >= 2
+    assert all_structured["node_count"] == len(all_structured["nodes"])
+    node = all_structured["nodes"][0]
+    for key in ("node_id", "goal_id", "version", "state", "proposer",
+                "reason", "timestamp", "direction_check"):
+        assert key in node
+    timestamps = [item["timestamp"] for item in all_structured["nodes"]]
+    assert timestamps == sorted(timestamps, reverse=True)
+
+    limited = _call_tool(home, mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"limit": 1})
+    limited_structured = limited["structuredContent"]
+    assert limited_structured["node_count"] == 1
+    assert len(limited_structured["nodes"]) == 1
+    assert limited_structured["total"] == all_structured["total"]
+    assert limited_structured["nodes"][0]["node_id"] == \
+        all_structured["nodes"][0]["node_id"]
+
+
+def test_readonly_calls_recorded_with_session_n_a_zero_evidence(server, subject):
+    from openproof.runtime import events as eventbus
+
+    status, _init, headers = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"clientInfo": {"name": "WorkBuddy", "version": "3.1"}},
+    })
+    assert status == 200
+    session_id = headers["mcp-session-id"]
+
+    status, scan, _ = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                   "arguments": {"subject": str(subject)}},
+    }, {"Mcp-Session-Id": session_id})
+    assert status == 200
+    task_id = scan["result"]["structuredContent"]["task_id"]
+    assert task_id
+
+    calls = [
+        (mcpserver.MCP_TOOL_TASK_LIST, {"limit": 5}, False),
+        (mcpserver.MCP_TOOL_TASK_GET, {"task_id": task_id}, False),
+        (mcpserver.MCP_TOOL_TASK_GET, {"task_id": "t-missing-xyz"}, True),
+        (mcpserver.MCP_TOOL_GOVERNANCE_TIMELINE, {"limit": 5}, False),
+    ]
+    for index, (tool, arguments, expect_error) in enumerate(calls, start=10):
+        status, called, _ = _post_ex(server, "/api/mcp", {
+            "jsonrpc": "2.0", "id": index, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        }, {"Mcp-Session-Id": session_id})
+        assert status == 200
+        assert called["result"]["isError"] is expect_error
+
+    status, history = _get(server, "/api/connector/calls?limit=20")
+    assert status == 200
+    records = history["calls"]
+    for tool in mcpserver.READ_ONLY_TOOLS:
+        matches = [record for record in records if record["tool"] == tool]
+        assert matches, tool
+        for record in matches:
+            assert record["verdict"] == "N/A"
+            assert record["evidence_count"] == 0
+            assert record["task_id"] == ""
+            assert record["call_source"] == "mcp_jsonrpc_tools_call"
+            assert record["session_id"] == session_id
+            assert record["client_name"] == "WorkBuddy"
+            assert record["client_version"] == "3.1"
+            assert record["transport"] == "streamable_http"
+
+    scan_records = [r for r in records
+                    if r["tool"] == mcpserver.MCP_TOOL_SCAN and r["task_id"] == task_id]
+    assert scan_records
+    assert scan_records[0]["verdict"] != "N/A"
+    assert scan_records[0]["evidence_count"] >= 1
+
+    for event in eventbus.query(server.root, event_type="mcp.tool.called", limit=None):
+        payload = event["payload"]
+        if payload["tool"] in mcpserver.READ_ONLY_TOOLS:
+            assert payload["verdict"] == "N/A"
+            assert payload["evidence_count"] == 0
+            assert payload["call_source"] == "mcp_jsonrpc_tools_call"
+
+
+def test_connector_calls_legacy_event_without_source_is_unattributed(server):
+    from openproof.runtime import events as eventbus
+
+    eventbus.publish(server.root, "mcp.tool.called", agent_id="mcp", payload={
+        "tool": mcpserver.MCP_TOOL_SCAN, "verdict": "SKIPPED", "task_id": "",
+        "evidence_count": 0, "transport": "stdio", "is_error": False,
+    })
+    status, history = _get(server, "/api/connector/calls")
+    assert status == 200
+    record = history["calls"][0]
+    assert record["call_source"] == "unattributed"
+    assert record["client_identity"] == "unattributed"
+    assert record["client_name"] == "unattributed"
+    assert record["session_id"] == ""

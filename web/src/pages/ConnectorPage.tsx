@@ -368,9 +368,9 @@ function McpCallsPanel({
                     </div>
                   </td>
                   <td className="border-b border-line/60 px-2 py-1.5">
-                    {call.client_identity === 'unattributed'
-                      ? t('connectors.calls_unattributed')
-                      : call.client_identity}
+                    {call.call_source && call.call_source !== 'unattributed'
+                      ? call.call_source
+                      : t('connectors.calls_unattributed')}
                   </td>
                   <td className="border-b border-line/60 px-2 py-1.5">{call.transport}</td>
                 </tr>

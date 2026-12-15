@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .. import __version__ as APP_VERSION
 from ..models import utc_now_iso
 from . import adapter as adapter_mod
-from . import contract, events as eventbus, goalrun, mcp, planner, registry
+from . import contract, events as eventbus, goalrun, mcp, planner, registry, taskstore
 from .evidence import EvidenceStore
 from .taskstore import TaskError
 
@@ -56,10 +56,24 @@ _SESSION_ID_RE = re.compile(r"^mcp-[0-9a-f]{16,64}$")
 _CLIENT_FIELD_MAX = 80
 
 MCP_TOOL_SCAN = "openproof_scan"
+MCP_TOOL_TASK_LIST = "openproof_task_list"
+MCP_TOOL_TASK_GET = "openproof_task_get"
+MCP_TOOL_GOVERNANCE_TIMELINE = "openproof_governance_timeline"
+#: Read-only lookup tools. They never run a module, so their call records are
+#: always verdict ``N/A`` with zero evidence -- never a fabricated PASS/FAIL.
+READ_ONLY_TOOLS: Tuple[str, ...] = (
+    MCP_TOOL_TASK_LIST,
+    MCP_TOOL_TASK_GET,
+    MCP_TOOL_GOVERNANCE_TIMELINE,
+)
 # capability id exposed by the built-in module; resolved through the registry
 # at call time, never executed from a hard-coded command.
 _SCAN_MODULE = "verify.builtin"
 _SCAN_CAPABILITY = "scan"
+_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_TASK_STATES: Tuple[str, ...] = (
+    "queued", "running", "succeeded", "failed", "cancelled",
+)
 
 SCAN_INPUT_SCHEMA: Dict[str, Any] = {
     "type": "object",
@@ -71,6 +85,53 @@ SCAN_INPUT_SCHEMA: Dict[str, Any] = {
         },
     },
     "required": ["subject"],
+    "additionalProperties": False,
+}
+
+TASK_LIST_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "Maximum number of recent tasks to return (1-50, default 10)",
+        },
+        "status": {
+            "type": "string",
+            "enum": list(_TASK_STATES),
+            "description": "Optional execution state filter",
+        },
+    },
+    "additionalProperties": False,
+}
+
+TASK_GET_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Real task id returned by openproof_task_list or openproof_scan",
+        },
+    },
+    "required": ["task_id"],
+    "additionalProperties": False,
+}
+
+GOVERNANCE_TIMELINE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Maximum number of recent direction nodes to return (1-50, default 20)",
+        },
+    },
     "additionalProperties": False,
 }
 
@@ -115,6 +176,37 @@ def tool_definitions(root: Path) -> List[Dict[str, Any]]:
             ),
             "inputSchema": dict(SCAN_INPUT_SCHEMA),
         })
+    tools.append({
+        "name": MCP_TOOL_TASK_LIST,
+        "description": (
+            "Read-only: list recent OpenProof tasks from the task store, newest "
+            "first. Returns task ids, execution state, recorded verdicts and "
+            "subject summaries. Performs no verification and creates no "
+            "verdict or evidence."
+        ),
+        "inputSchema": dict(TASK_LIST_INPUT_SCHEMA),
+    })
+    tools.append({
+        "name": MCP_TOOL_TASK_GET,
+        "description": (
+            "Read-only: fetch one real OpenProof task by id, including its "
+            "recorded verdict and evidence metadata (ids, types, sha256, "
+            "integrity). The tool call itself records verdict N/A; the task's "
+            "own verdict is returned under task_verdict. Unknown ids return a "
+            "real tool error."
+        ),
+        "inputSchema": dict(TASK_GET_INPUT_SCHEMA),
+    })
+    tools.append({
+        "name": MCP_TOOL_GOVERNANCE_TIMELINE,
+        "description": (
+            "Read-only: read OpenProof's mainline governance timeline, newest "
+            "direction nodes first. Returns existing direction node summaries "
+            "aggregated from goals, runs, changes and evidence. Performs no "
+            "verification and creates no verdict or evidence."
+        ),
+        "inputSchema": dict(GOVERNANCE_TIMELINE_INPUT_SCHEMA),
+    })
     return tools
 
 
@@ -274,6 +366,203 @@ def invoke_scan(root: Path, subject_value: Any) -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# read-only MCP tools (reuse taskstore / evidence / governance reads)
+# ---------------------------------------------------------------------------
+
+
+def _bounded_limit(arguments: Mapping[str, Any], name: str, default: int) -> int:
+    value = arguments.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise McpServerError(f"argument {name!r} must be an integer")
+    if value < 1 or value > 50:
+        raise McpServerError(f"argument {name!r} must be between 1 and 50")
+    return value
+
+
+def _locator_label(value: Any) -> str:
+    """Last path segment only: never leak an absolute subject path."""
+    raw = "" if value is None else str(value)
+    if not raw:
+        return "<unknown>"
+    trimmed = raw.rstrip("\\/")
+    name = re.split(r"[\\/]", trimmed)[-1] if trimmed else ""
+    return name or "<root>"
+
+
+def _task_summary(task: Any, directory: Path) -> Dict[str, Any]:
+    subject = task.subject or {}
+    updated_at = task.created_at
+    try:
+        from datetime import datetime, timezone
+
+        stat = (Path(directory) / taskstore.TASK_FILENAME).stat()
+        updated_at = datetime.fromtimestamp(
+            stat.st_mtime, timezone.utc).isoformat(timespec="seconds")
+    except OSError:
+        pass
+    return {
+        "task_id": task.task_id,
+        "module_id": task.module_id,
+        "module_version": task.module_version,
+        "capability": task.capability,
+        "state": task.state,
+        "verdict": task.verdict,
+        "verdict_code": task.verdict_code,
+        "created_at": task.created_at,
+        "updated_at": updated_at,
+        "subject_kind": str(subject.get("kind") or "unknown"),
+        "subject_label": _locator_label(subject.get("locator")),
+        "parent_task_id": task.parent_task_id,
+        "counts": dict(task.counts),
+        "goal_id": task.goal_id,
+        "direction_version": task.direction_version,
+    }
+
+
+def _task_records(root: Path) -> List[Tuple[Any, Path]]:
+    """All readable task records under root, newest first (corrupt skipped)."""
+    base = Path(root) / "workspaces"
+    if not base.is_dir():
+        return []
+    found: List[Tuple[Any, Path]] = []
+    for workspace in sorted(base.iterdir()):
+        tasks_dir = workspace / "tasks"
+        if not tasks_dir.is_dir():
+            continue
+        for child in tasks_dir.iterdir():
+            if not child.is_dir() or not (child / taskstore.TASK_FILENAME).is_file():
+                continue
+            try:
+                found.append((taskstore.load_task(child), child))
+            except TaskError:
+                continue
+    found.sort(key=lambda pair: (pair[0].created_at, pair[0].task_id), reverse=True)
+    return found
+
+
+def invoke_task_list(root: Path, arguments: Mapping[str, Any]) -> Dict[str, Any]:
+    """Read-only task list from the real task store; no scan, no verdict."""
+    limit = _bounded_limit(arguments, "limit", 10)
+    status = arguments.get("status")
+    if status is not None:
+        if not isinstance(status, str) or status not in _TASK_STATES:
+            raise McpServerError(
+                f"argument 'status' must be one of {', '.join(_TASK_STATES)}")
+    rows = _task_records(root)
+    if status:
+        rows = [pair for pair in rows if pair[0].state == status]
+    total = len(rows)
+    tasks = [_task_summary(task, directory) for task, directory in rows[:limit]]
+    structured = {
+        "schema": "openproof.mcp.task-list/1",
+        "tool": MCP_TOOL_TASK_LIST,
+        "verdict": "N/A",
+        "tasks": tasks,
+        "count": len(tasks),
+        "total": total,
+        "limit": limit,
+        "status": status or "",
+        "demo": False,
+    }
+    text = (
+        f"OpenProof {MCP_TOOL_TASK_LIST}: tasks={len(tasks)} total={total} "
+        f"limit={limit} verdict=N/A"
+    )
+    return {"structured": structured, "text": text, "is_error": False}
+
+
+def invoke_task_get(root: Path, arguments: Mapping[str, Any]) -> Dict[str, Any]:
+    """Read-only lookup of one real task plus evidence metadata."""
+    task_id = arguments.get("task_id")
+    if not isinstance(task_id, str) or not task_id.strip():
+        raise McpServerError("argument 'task_id' must be a non-empty string")
+    task_id = task_id.strip()
+    if not _TASK_ID_RE.match(task_id) or ".." in task_id:
+        raise McpServerError("task_id is not a valid task identifier")
+    try:
+        directory = taskstore.find_task_directory(task_id, root)
+        task = taskstore.load_task(directory)
+    except TaskError as exc:
+        raise McpServerError(f"task not found: {task_id}") from exc
+
+    evidence: List[Dict[str, Any]] = []
+    try:
+        store = EvidenceStore(directory)
+        records = store.all()
+    except Exception:  # noqa: BLE001 - unreadable store is not a fake success
+        records = []
+    for item in records:
+        try:
+            ok = store.verify_object(item.evidence_id)
+        except Exception:  # noqa: BLE001
+            ok = False
+        evidence.append({
+            "evidence_id": item.evidence_id,
+            "type": item.type,
+            "path": item.path,
+            "sha256": item.sha256,
+            "size_bytes": item.size_bytes,
+            "redacted": item.redacted,
+            "created_at": item.created_at,
+            "direction_check": item.direction_check,
+            "integrity": "ok" if ok else "broken",
+        })
+
+    structured = {
+        "schema": "openproof.mcp.task-detail/1",
+        "tool": MCP_TOOL_TASK_GET,
+        "verdict": "N/A",
+        "task_verdict": task.verdict,
+        "task": _task_summary(task, directory),
+        "evidence": evidence,
+        "evidence_count": len(evidence),
+        "demo": False,
+    }
+    text = (
+        f"OpenProof {MCP_TOOL_TASK_GET}: task={task.task_id} "
+        f"state={task.state} task_verdict={task.verdict or 'none'} "
+        f"evidence={len(evidence)} verdict=N/A"
+    )
+    return {"structured": structured, "text": text, "is_error": False}
+
+
+def invoke_governance_timeline(root: Path,
+                               arguments: Mapping[str, Any]) -> Dict[str, Any]:
+    """Read-only mainline timeline aggregate (governance.build_timeline)."""
+    limit = _bounded_limit(arguments, "limit", 20)
+    from . import governance
+
+    try:
+        timeline = governance.build_timeline(root).to_dict()
+    except Exception as exc:  # noqa: BLE001 - surface as a real tool error
+        raise McpServerError(
+            f"governance timeline is unavailable: {type(exc).__name__}: {exc}") from exc
+    nodes = timeline.get("nodes") or []
+    if not isinstance(nodes, list):
+        nodes = []
+    total = len(nodes)
+    selected = list(reversed(nodes[-limit:]))
+    structured = {
+        "schema": "openproof.mcp.governance-timeline/1",
+        "tool": MCP_TOOL_GOVERNANCE_TIMELINE,
+        "verdict": "N/A",
+        "goal_id": str(timeline.get("goal_id") or ""),
+        "nodes": selected,
+        "node_count": len(selected),
+        "total": total,
+        "limit": limit,
+        "counts": dict(timeline.get("counts") or {}),
+        "generated_at": str(timeline.get("generated_at") or ""),
+        "demo": False,
+    }
+    text = (
+        f"OpenProof {MCP_TOOL_GOVERNANCE_TIMELINE}: nodes={len(selected)} "
+        f"total={total} limit={limit} verdict=N/A"
+    )
+    return {"structured": structured, "text": text, "is_error": False}
+
+
 def invoke_tool(root: Path, name: str, arguments: Mapping[str, Any]) -> Dict[str, Any]:
     """Validate then invoke one exposed tool (used by tools/call)."""
     definitions = {t["name"]: t for t in tool_definitions(root)}
@@ -286,6 +575,12 @@ def invoke_tool(root: Path, name: str, arguments: Mapping[str, Any]) -> Dict[str
     mcp.validate_arguments(definition["inputSchema"], args)
     if name == MCP_TOOL_SCAN:
         return invoke_scan(root, args.get("subject"))
+    if name == MCP_TOOL_TASK_LIST:
+        return invoke_task_list(root, args)
+    if name == MCP_TOOL_TASK_GET:
+        return invoke_task_get(root, args)
+    if name == MCP_TOOL_GOVERNANCE_TIMELINE:
+        return invoke_governance_timeline(root, args)
     raise McpServerError(f"tool {name!r} has no execution backend")
 
 
@@ -380,15 +675,25 @@ def _record_mcp_call(root: Path, tool: str, transport: str,
     structured = result.get("structuredContent") or {}
     if not isinstance(structured, dict):
         structured = {}
-    task_id = str(structured.get("task_id") or "")
-    evidence_ids = structured.get("evidence_ids") or []
+    read_only = tool in READ_ONLY_TOOLS
+    if read_only:
+        # Read-only lookups never verify anything: the call itself has no
+        # verdict and produces no evidence, even when it returns an error.
+        task_id = ""
+        verdict = "N/A"
+        evidence_count = 0
+    else:
+        task_id = str(structured.get("task_id") or "")
+        evidence_ids = structured.get("evidence_ids") or []
+        verdict = str(structured.get("verdict") or
+                      ("ERROR" if result.get("isError") else "UNKNOWN"))
+        evidence_count = len(evidence_ids) if isinstance(evidence_ids, list) else 0
     attributed = bool(session_id) and client_name != UNATTRIBUTED
     payload = {
         "tool": tool,
-        "verdict": str(structured.get("verdict") or
-                       ("ERROR" if result.get("isError") else "UNKNOWN")),
+        "verdict": verdict,
         "task_id": task_id,
-        "evidence_count": len(evidence_ids) if isinstance(evidence_ids, list) else 0,
+        "evidence_count": evidence_count,
         "transport": transport,
         "call_source": "mcp_jsonrpc_tools_call",
         "client_identity": client_name if attributed else UNATTRIBUTED,

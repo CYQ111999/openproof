@@ -82,7 +82,12 @@ try {
   check('connectors list has workbuddy', connectors.connectors?.some?.((c) => c.connector_id === 'workbuddy'))
   check('connectors demo=false', connectors.demo === false)
   const discovery = await api('/api/mcp')
-  check('mcp discovery exposes scan tool', discovery.tools?.some?.((t) => t.name === 'openproof_scan'))
+  const discoveryNames = discovery.tools?.map?.((t) => t.name) ?? []
+  check('mcp discovery exposes scan tool', discoveryNames.includes('openproof_scan'))
+  check('mcp discovery exposes readonly tools',
+    ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']
+      .every((name) => discoveryNames.includes(name)),
+    JSON.stringify(discoveryNames))
   check('mcp discovery demo=false', discovery.demo === false)
 
   // 2) create a real subject, a real MCP session and real tools/call records
@@ -132,12 +137,70 @@ try {
   check('call without session header stays unattributed', Boolean(record?.task_id), JSON.stringify(record ?? null))
   check('call history marks transport', attributed?.transport === 'streamable_http', attributed?.transport)
 
+  // 2b) read-only MCP tools over the same real session: real data, N/A verdict,
+  // zero evidence on the call itself, real error for a missing task id.
+  const listRes = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 4, method: 'tools/call',
+    params: { name: 'openproof_task_list', arguments: { limit: 5 } },
+  }, { 'Mcp-Session-Id': sessionId })
+  const listData = listRes.json?.result?.structuredContent
+  check('task list read returns real task',
+    listData?.verdict === 'N/A'
+      && listData?.tasks?.some?.((t) => t.task_id === callResult?.task_id),
+    JSON.stringify(listData ?? null).slice(0, 240))
+
+  const getRes = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 5, method: 'tools/call',
+    params: { name: 'openproof_task_get', arguments: { task_id: callResult?.task_id } },
+  }, { 'Mcp-Session-Id': sessionId })
+  const getData = getRes.json?.result?.structuredContent
+  check('task get read returns real evidence metadata',
+    getData?.verdict === 'N/A'
+      && getData?.task?.task_id === callResult?.task_id
+      && getData?.evidence?.length >= 1
+      && getData?.evidence?.[0]?.integrity === 'ok',
+    JSON.stringify(getData ?? null).slice(0, 240))
+
+  const timelineRes = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 6, method: 'tools/call',
+    params: { name: 'openproof_governance_timeline', arguments: { limit: 10 } },
+  }, { 'Mcp-Session-Id': sessionId })
+  const timelineData = timelineRes.json?.result?.structuredContent
+  check('governance timeline read returns real nodes',
+    timelineData?.verdict === 'N/A'
+      && Array.isArray(timelineData?.nodes)
+      && Number(timelineData?.total) >= 1,
+    JSON.stringify(timelineData ?? null).slice(0, 240))
+
+  const missingRes = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 7, method: 'tools/call',
+    params: { name: 'openproof_task_get', arguments: { task_id: 't-missing-e2e' } },
+  }, { 'Mcp-Session-Id': sessionId })
+  check('task get missing id is real error', missingRes.json?.result?.isError === true)
+
+  const readonlyHistory = await api('/api/connector/calls?limit=20')
+  for (const tool of ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']) {
+    const records = readonlyHistory.calls?.filter?.((c) => c.tool === tool) ?? []
+    check(`readonly ${tool} recorded as N/A with session source`,
+      records.length > 0 && records.every((c) => c.verdict === 'N/A'
+        && c.evidence_count === 0
+        && c.session_id === sessionId
+        && c.call_source === 'mcp_jsonrpc_tools_call'
+        && c.client_name === 'WorkBuddy'
+        && c.transport === 'streamable_http'),
+      JSON.stringify(records).slice(0, 300))
+  }
+
   // 3) page renders real connector card, sessions and calls, no fabricated transcript
   await page.goto(`${base}/connectors`, { waitUntil: 'domcontentloaded' })
   await page.getByText('连接器中心').first().waitFor({ timeout: 10000 })
   const bodyText = await page.locator('body').innerText()
   check('workbuddy card rendered', /WorkBuddy/.test(bodyText))
   check('mcp tool shown on page', /openproof_scan/.test(bodyText))
+  check('readonly tools shown on page',
+    ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']
+      .every((name) => bodyText.includes(name)),
+    bodyText.slice(0, 400))
   check('no demo badge', !/界面示例|界面预览|demo chip/i.test(bodyText))
   check('no fake transcript claim', !/对话记录已同步|transcript.*synced/i.test(bodyText))
   await page.locator('#mcp-sessions').waitFor({ timeout: 10000 })
@@ -150,7 +213,27 @@ try {
   check('page shows real call record', callsText.includes(callResult?.task_id ?? '__none__'), callsText.slice(0, 260))
   check('page shows call session attribution',
     callsText.includes(sessionId.slice(0, 12)) && /WorkBuddy/.test(callsText), callsText.slice(0, 260))
-  check('page marks unattributed tool call', /未标注来源的工具调用|Unattributed tool call/.test(callsText), callsText.slice(0, 260))
+  check('page shows readonly tool calls',
+    ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']
+      .every((name) => callsText.includes(name)),
+    callsText.slice(0, 320))
+  check('page shows call source value', /mcp_jsonrpc_tools_call/.test(callsText), callsText.slice(0, 320))
+  check('page marks unattributed client', /未标注来源|Unattributed/.test(callsText), callsText.slice(0, 260))
+
+  // The source column shows call_source, never the client name again.
+  const callRows = page.locator('#mcp-calls tbody tr')
+  const rowCount = await callRows.count()
+  let sourceColumnOk = rowCount > 0
+  for (let index = 0; index < rowCount; index += 1) {
+    const cells = callRows.nth(index).locator('td')
+    const count = await cells.count()
+    const sourceCell = count > 6 ? (await cells.nth(6).innerText()).trim() : ''
+    if (!sourceCell || /WorkBuddy/.test(sourceCell)
+      || !(sourceCell.includes('mcp_jsonrpc_tools_call') || /未标注来源|Unattributed/.test(sourceCell))) {
+      sourceColumnOk = false
+    }
+  }
+  check('calls table source column shows call_source not client', sourceColumnOk)
 
   // 3b) manual refresh re-reads the canonical call history; a newer call lands first
   const refreshButton = page.locator('#calls-refresh')
