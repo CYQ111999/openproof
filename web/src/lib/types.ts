@@ -641,11 +641,15 @@ export interface ConnectorInvite {
   name: string
   transport: string
   trust: string
+  variant?: 'exact' | 'portable'
+  portable?: boolean
   host: string
   port: number
   platform_url: string
   health_url: string
   mcp_config: Record<string, unknown>
+  mcp_configs?: Record<string, unknown>
+  placeholders?: string[]
   content: string
   demo: false
   output_path?: string

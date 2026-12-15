@@ -35,7 +35,7 @@ function downloadInvite(invite: ConnectorInvite) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = `openproof-${invite.connector_id}-invite.md`
+  anchor.download = `openproof-${invite.connector_id}-invite${invite.portable ? '-portable' : ''}.md`
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
@@ -81,21 +81,31 @@ function ConnectorCard({
   const { t } = useTranslation()
   const [invite, setInvite] = useState<ConnectorInvite | null>(null)
   const [busy, setBusy] = useState(false)
+  const [portableBusy, setPortableBusy] = useState(false)
+  const [portableDone, setPortableDone] = useState(false)
   const [error, setError] = useState('')
 
-  const generate = async () => {
-    setBusy(true)
+  const generate = async (requested: 'exact' | 'portable' = 'exact') => {
+    if (requested === 'portable') setPortableBusy(true)
+    else setBusy(true)
     setError('')
     try {
       const value = await api.connectorInvite({
         connector_id: info.connector_id,
         transport,
+        portable: requested === 'portable',
       })
-      setInvite(value)
+      if (requested === 'portable') {
+        downloadInvite(value)
+        setPortableDone(true)
+      } else {
+        setInvite(value)
+      }
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc))
     } finally {
       setBusy(false)
+      setPortableBusy(false)
     }
   }
 
@@ -140,9 +150,18 @@ function ConnectorCard({
           variant="primary"
           icon={<FileCode2 size={12} />}
           loading={busy}
-          onClick={generate}
+          onClick={() => generate()}
         >
           {busy ? t('connectors.generating') : t('connectors.generate')}
+        </Button>
+        <Button
+          size="sm"
+          id="connector-download-portable"
+          icon={<Download size={12} />}
+          loading={portableBusy}
+          onClick={() => generate('portable')}
+        >
+          {portableBusy ? t('connectors.portable_downloading') : t('connectors.download_portable')}
         </Button>
         {invite ? (
           <Button
@@ -156,6 +175,11 @@ function ConnectorCard({
       </div>
 
       {error ? <p className="mt-2 font-mono text-3xs text-fail">{error}</p> : null}
+      {portableDone ? (
+        <p id="connector-portable-note" className="mt-2 font-mono text-3xs text-faint">
+          {t('connectors.portable_note')}
+        </p>
+      ) : null}
 
       {invite ? (
         <div className="mt-4 space-y-2 border-t border-line pt-3">

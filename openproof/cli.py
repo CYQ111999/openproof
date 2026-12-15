@@ -157,6 +157,8 @@ def build_parser() -> argparse.ArgumentParser:
                                   choices=["stdio", "streamable_http"])
     connector_invite.add_argument("--host", default="127.0.0.1")
     connector_invite.add_argument("--port", type=int, default=8765)
+    connector_invite.add_argument("--portable", action="store_true",
+                                  help="Emit a portable template with placeholders")
     connector_invite.add_argument("--json", action="store_true")
     connector_verify = connector_sub.add_parser("verify", help="Handshake with the MCP server")
     connector_verify.add_argument("--transport", default="stdio",
@@ -649,6 +651,7 @@ def _cmd_connector(args) -> int:
             payload = connector_mod.invite(
                 args.connector, root=root, host=args.host, port=args.port,
                 transport=args.transport, output=args.output,
+                portable=getattr(args, "portable", False),
             )
         except connector_mod.ConnectorError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -656,7 +659,7 @@ def _cmd_connector(args) -> int:
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
-            print(f"invite {payload['connector_id']}  transport={payload['transport']}")
+            print(f"invite {payload['connector_id']}  transport={payload['transport']}  variant={payload['variant']}")
             print(f"  platform : {payload['platform_url']}")
             print(f"  health   : {payload['health_url']}")
             if payload.get("output_path"):

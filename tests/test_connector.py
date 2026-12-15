@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
+import sys
 import threading
 from pathlib import Path
 
@@ -197,6 +199,108 @@ def test_connector_invite_endpoint_uses_actual_request_port(server):
     assert status == 400
     assert rejected["error"]["code"] == "port_mismatch"
     assert "actual_port" not in json.dumps(rejected)
+
+
+# ---------------------------------------------------------------------------
+# Portable template invite: placeholders + coexistence with the exact package
+# ---------------------------------------------------------------------------
+
+def _json_blocks(content):
+    return [json.loads(block) for block in
+            re.findall(r"```json\s*([\s\S]*?)```", content)]
+
+
+def test_portable_invite_has_two_parseable_transport_templates(home):
+    pkg = connector.invite("workbuddy", root=home, host="127.0.0.1",
+                           port=8790, transport="stdio", portable=True)
+    assert pkg["schema"] == connector.PORTABLE_INVITE_SCHEMA
+    assert pkg["variant"] == "portable" and pkg["portable"] is True
+    blocks = _json_blocks(pkg["content"])
+    assert len(blocks) == 2
+    stdio = blocks[0]["mcpServers"]["openproof"]
+    http = blocks[1]["mcpServers"]["openproof"]
+    assert stdio["command"] == connector.PLACEHOLDER_PYTHON
+    assert stdio["env"]["OPENPROOF_HOME"] == connector.PLACEHOLDER_HOME
+    assert "-m" in stdio["args"]
+    assert "openproof.runtime.mcpserver" in stdio["args"]
+    assert http["url"] == "http://${OPENPROOF_HOST}:${OPENPROOF_PORT}/api/mcp"
+    assert http["transport"] == "streamable_http"
+    assert set(pkg["placeholders"]) == set(connector.PLACEHOLDERS)
+
+
+def test_portable_invite_marks_measured_fields_and_never_claims_connection(home):
+    pkg = connector.invite("workbuddy", root=home, host="127.0.0.1",
+                           port=8791, transport="streamable_http", portable=True)
+    content = pkg["content"]
+    assert "生成机实测" in content and "需用户确认" in content
+    assert str(home) in content and "仅供参照" in content
+    assert "模板版" in content and "不是真实连接" in content
+    assert "connected" not in {key.lower() for key in pkg}
+    assert "health_ok" not in {key.lower() for key in pkg}
+
+
+def test_portable_and_exact_invites_coexist_with_distinct_outputs(home, tmp_path):
+    exact = connector.invite("workbuddy", root=home, port=8792,
+                             output=tmp_path, transport="stdio")
+    portable = connector.invite("workbuddy", root=home, port=8792,
+                                output=tmp_path, transport="stdio", portable=True)
+    assert exact["schema"] == connector.INVITE_SCHEMA
+    assert exact["variant"] == "exact" and exact["portable"] is False
+    assert portable["schema"] == connector.PORTABLE_INVITE_SCHEMA
+    assert Path(exact["output_path"]).name == "openproof-workbuddy-invite.md"
+    assert Path(portable["output_path"]).name == "openproof-workbuddy-invite-portable.md"
+    exact_cfg = connector.extract_mcp_config(exact["content"])["mcpServers"]["openproof"]
+    assert exact_cfg["command"] == sys.executable
+    assert exact_cfg["env"]["OPENPROOF_HOME"] == str(home)
+    portable_cfg = portable["mcp_config"]["mcpServers"]["openproof"]
+    assert portable_cfg["command"] == connector.PLACEHOLDER_PYTHON
+    assert portable_cfg["env"]["OPENPROOF_HOME"] == connector.PLACEHOLDER_HOME
+
+
+def test_build_mcp_config_portable_matches_template_contract(home):
+    stdio = connector.build_mcp_config("workbuddy", root=home, portable=True)
+    http = connector.build_mcp_config("workbuddy", root=home,
+                                      transport="streamable_http", portable=True)
+    assert stdio["mcpServers"]["openproof"]["command"] == connector.PLACEHOLDER_PYTHON
+    assert http["mcpServers"]["openproof"]["url"].startswith("http://${OPENPROOF_HOST}:")
+
+
+def test_portable_placeholders_are_never_reported_as_connected(home):
+    result = connector.verify(Path(connector.PLACEHOLDER_HOME),
+                              transport="streamable_http",
+                              host=connector.PLACEHOLDER_HOST,
+                              port=connector.PLACEHOLDER_PORT)
+    assert result["connected"] is False
+    assert result["protocol_version"] is None and result["tools"] == []
+    assert "placeholders" in result["reason"]
+
+
+def test_connector_invite_endpoint_portable_toggle(server, home):
+    port = server.server_address[1]
+    status, portable = _post(server, "/api/connectors/invite", {
+        "connector_id": "workbuddy", "transport": "stdio", "portable": True,
+    })
+    assert status == 201
+    assert portable["variant"] == "portable"
+    assert portable["port"] == port
+    assert _json_blocks(portable["content"])[0]["mcpServers"]["openproof"]["command"] \
+        == connector.PLACEHOLDER_PYTHON
+
+    status, exact = _post(server, "/api/connectors/invite", {
+        "connector_id": "workbuddy", "transport": "stdio",
+    })
+    assert status == 201
+    assert exact["variant"] == "exact"
+    assert exact["mcp_config"]["mcpServers"]["openproof"]["command"] \
+        != connector.PLACEHOLDER_PYTHON
+
+    status, rejected = _post(server, "/api/connectors/verify", {
+        "transport": "streamable_http", "host": connector.PLACEHOLDER_HOST,
+        "port": port,
+    })
+    assert status == 400
+    assert rejected["error"]["code"] == "host_mismatch"
+    assert "connected" not in rejected
 
 
 # ---------------------------------------------------------------------------

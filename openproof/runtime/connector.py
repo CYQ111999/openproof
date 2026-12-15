@@ -41,11 +41,22 @@ from .manifest import TRUST_LEVELS
 
 CONNECTOR_SCHEMA = "openproof.connector/1"
 INVITE_SCHEMA = "openproof.connector-invite/1"
+PORTABLE_INVITE_SCHEMA = "openproof.connector-invite-portable/1"
 CONNECTOR_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 TRANSPORTS: Tuple[str, ...] = ("stdio", "streamable_http")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 _MCP_JSON_FENCE = "```json"
+
+# Portable template values. They are strings, not paths: an importer must
+# replace every one of them before the config can describe a live connection.
+PLACEHOLDER_PYTHON = "${OPENPROOF_PYTHON}"
+PLACEHOLDER_HOME = "${OPENPROOF_HOME}"
+PLACEHOLDER_HOST = "${OPENPROOF_HOST}"
+PLACEHOLDER_PORT = "${OPENPROOF_PORT}"
+PLACEHOLDERS: Tuple[str, ...] = (
+    PLACEHOLDER_PYTHON, PLACEHOLDER_HOME, PLACEHOLDER_HOST, PLACEHOLDER_PORT)
+_PLACEHOLDER_RE = re.compile(r"\$\{[A-Z][A-Z0-9_]*\}")
 
 
 class ConnectorError(ValueError):
@@ -144,27 +155,31 @@ def list_connectors() -> Dict[str, Any]:
 
 
 def _connection_parameters(root: Path, *, host: str, port: int,
-                           transport: str) -> Dict[str, Any]:
-    """Resolve a real MCP config fragment from live runtime values."""
+                           transport: str, portable: bool = False) -> Dict[str, Any]:
+    """Resolve an MCP config fragment from live values or explicit placeholders."""
     root = Path(root)
     if transport not in TRANSPORTS:
         raise ConnectorError(f"invalid transport {transport!r}")
     if transport == "stdio":
-        argv = [token.format(python=sys.executable) for token in WORKBUDDY.command_template]
+        python = PLACEHOLDER_PYTHON if portable else sys.executable
+        argv = [token.format(python=python) for token in WORKBUDDY.command_template]
+        home = PLACEHOLDER_HOME if portable else str(root)
         config = {
             "mcpServers": {
                 "openproof": {
                     "command": argv[0],
                     "args": list(argv[1:]),
-                    "env": {"OPENPROOF_HOME": str(root)},
+                    "env": {"OPENPROOF_HOME": home},
                 },
             },
         }
     else:
+        address = (f"{PLACEHOLDER_HOST}:{PLACEHOLDER_PORT}" if portable
+                   else f"{host}:{port}")
         config = {
             "mcpServers": {
                 "openproof": {
-                    "url": f"http://{host}:{port}/api/mcp",
+                    "url": f"http://{address}/api/mcp",
                     "transport": "streamable_http",
                 },
             },
@@ -173,11 +188,12 @@ def _connection_parameters(root: Path, *, host: str, port: int,
 
 
 def build_mcp_config(connector_id: str, *, root: Path, host: str = DEFAULT_HOST,
-                     port: int = DEFAULT_PORT,
-                     transport: str = "stdio") -> Dict[str, Any]:
-    """Public entry: a real, parseable MCP config for one connector."""
+                     port: int = DEFAULT_PORT, transport: str = "stdio",
+                     portable: bool = False) -> Dict[str, Any]:
+    """Public entry: a parseable MCP config (live values or template values)."""
     get_connector(connector_id)  # validate id even though the sample is shared
-    return _connection_parameters(root, host=host, port=port, transport=transport)
+    return _connection_parameters(root, host=host, port=port, transport=transport,
+                                  portable=portable)
 
 
 def extract_mcp_config(content: str) -> Dict[str, Any]:
@@ -200,50 +216,113 @@ def extract_mcp_config(content: str) -> Dict[str, Any]:
     raise ConnectorError("invite package has no MCP config block")
 
 
+def _portable_content(spec: ConnectorSpec, *, root: Path, host: str,
+                      port: int, transport: str,
+                      configs: Mapping[str, Dict[str, Any]]) -> str:
+    """Render a template package: placeholders in config, measured values as hints."""
+    tools = ", ".join(sorted(spec.capability_map))
+    return "\n".join([
+        f"# OpenProof 可移植连接模板 · {spec.name}",
+        "",
+        "## 状态",
+        "",
+        "这是**模板版**：下面的 mcpServers 配置含占位符，不是真实连接，也不是验证回执。",
+        "必须先替换全部占位符，再在 WorkBuddy 中导入；verify 只对替换后的真实连接生效。",
+        "",
+        "## 字段来源",
+        "",
+        f"- 生成机实测（仅供参照，换机后必须确认）：host={host}，port={port}，"
+        f"health=http://{host}:{port}/api/health，"
+        f"protocol={mcpserver.PROTOCOL_VERSION}，tools={tools}。",
+        f"- 生成机 Python（仅参照，勿照抄）：{sys.executable}。",
+        f"- 生成机 OPENPROOF_HOME（仅参照，勿照抄）：{root}。",
+        "- 需用户确认并替换：`${OPENPROOF_PYTHON}`（本机 python 可执行文件），"
+        "`${OPENPROOF_HOME}`（本机 OpenProof 数据目录），"
+        "`${OPENPROOF_HOST}`（通常为 127.0.0.1），`${OPENPROOF_PORT}`（工作台实际端口）。",
+        "- 本机探测命令：`python -c \"import sys; print(sys.executable)\"`；"
+        "数据目录见 start.bat 输出或环境变量 OPENPROOF_HOME。",
+        "",
+        "## 给 AI 的指令",
+        "",
+        "先把全部 `${...}` 占位符替换为真实值，再把对应传输的 mcpServers 加入配置；"
+        "调用 initialize、tools/list 和一次 tools/call 验证。"
+        "模板本身不表示已导入、不表示已验证；OpenProof 只返回真实裁决与证据，不会给出预设 PASS。",
+        "",
+        "## stdio 模板",
+        "",
+        _MCP_JSON_FENCE,
+        json.dumps(configs["stdio"], ensure_ascii=False, indent=2),
+        "```",
+        "",
+        "## streamable_http 模板",
+        "",
+        _MCP_JSON_FENCE,
+        json.dumps(configs["streamable_http"], ensure_ascii=False, indent=2),
+        "```",
+        "",
+        f"当前查看的传输：{transport}。两路模板同时给出，任选一路导入即可。",
+        "",
+        "隐私边界：连接器中心只展示 MCP 握手元数据与工具调用证据，不存聊天正文。",
+        "",
+    ])
+
+
 def invite(connector_id: str, *, root: Path, host: str = DEFAULT_HOST,
            port: int = DEFAULT_PORT, transport: str = "stdio",
-           output: Optional[Any] = None) -> Dict[str, Any]:
-    """Generate a self-describing connection package from real parameters."""
+           output: Optional[Any] = None, portable: bool = False) -> Dict[str, Any]:
+    """Generate a connection package from real parameters, or a portable template."""
     spec = get_connector(connector_id)
     if transport not in spec.transports:
         raise ConnectorError(
             f"connector {connector_id!r} does not support transport {transport!r}")
     root = Path(root)
-    config = _connection_parameters(root, host=host, port=port, transport=transport)
+    config = _connection_parameters(root, host=host, port=port, transport=transport,
+                                    portable=portable)
     config_json = json.dumps(config, ensure_ascii=False, indent=2)
     health_url = f"http://{host}:{port}/api/health"
     platform_url = f"http://{host}:{port}/"
     tools = ", ".join(sorted(spec.capability_map))
-    content = "\n".join([
-        f"# OpenProof 连接包 · {spec.name}",
-        "",
-        "## 给 AI 的指令",
-        "",
-        "请把以下 MCP server 加入你的配置并连接；然后调用 tools/list 确认可用工具，",
-        "在需要验证代码时用 tools/call 调用它。OpenProof 会返回真实裁决与证据，",
-        "不会给出预设的 PASS。",
-        "",
-        "## MCP 配置（可直接加入你的 mcpServers）",
-        "",
-        _MCP_JSON_FENCE,
-        config_json,
-        "```",
-        "",
-        "## 平台地址与健康检查",
-        "",
-        f"- 平台首页：{platform_url}",
-        f"- 健康检查：GET {health_url}（返回 HTTP 200 且 `ok: true` 即已连接）",
-        f"- 可用工具：{tools}",
-        f"- MCP 协议版本：{mcpserver.PROTOCOL_VERSION}",
-        "",
-        "本连接包由 OpenProof 依据当前运行参数生成，不含示例数据或虚构地址。",
-        "",
-    ])
+    if portable:
+        configs = {
+            name: _connection_parameters(root, host=host, port=port,
+                                         transport=name, portable=True)
+            for name in TRANSPORTS
+        }
+        content = _portable_content(spec, root=root, host=host, port=int(port),
+                                    transport=transport, configs=configs)
+    else:
+        content = "\n".join([
+            f"# OpenProof 连接包 · {spec.name}",
+            "",
+            "## 给 AI 的指令",
+            "",
+            "请把以下 MCP server 加入你的配置并连接；然后调用 tools/list 确认可用工具，",
+            "在需要验证代码时用 tools/call 调用它。OpenProof 会返回真实裁决与证据，",
+            "不会给出预设的 PASS。",
+            "",
+            "## MCP 配置（可直接加入你的 mcpServers）",
+            "",
+            _MCP_JSON_FENCE,
+            config_json,
+            "```",
+            "",
+            "## 平台地址与健康检查",
+            "",
+            f"- 平台首页：{platform_url}",
+            f"- 健康检查：GET {health_url}（返回 HTTP 200 且 `ok: true` 即已连接）",
+            f"- 可用工具：{tools}",
+            f"- MCP 协议版本：{mcpserver.PROTOCOL_VERSION}",
+            "",
+            "本连接包由 OpenProof 依据当前运行参数生成，不含示例数据或虚构地址。",
+            "",
+        ])
     payload: Dict[str, Any] = {
-        "schema": INVITE_SCHEMA,
+        "schema": PORTABLE_INVITE_SCHEMA if portable else INVITE_SCHEMA,
         "connector_id": connector_id,
         "name": spec.name,
         "transport": transport,
+        "variant": "portable" if portable else "exact",
+        "portable": portable,
         "trust": spec.trust,
         "host": host,
         "port": int(port),
@@ -253,10 +332,14 @@ def invite(connector_id: str, *, root: Path, host: str = DEFAULT_HOST,
         "content": content,
         "demo": False,
     }
+    if portable:
+        payload["mcp_configs"] = configs
+        payload["placeholders"] = list(PLACEHOLDERS)
     if output is not None:
         target = Path(output).expanduser()
+        suffix = "-invite-portable.md" if portable else "-invite.md"
         if target.is_dir():
-            target = target / f"openproof-{connector_id}-invite.md"
+            target = target / f"openproof-{connector_id}{suffix}"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         payload["output_path"] = str(target)
@@ -340,6 +423,17 @@ def verify(root: Path, *, transport: str = "stdio",
     """
     if transport not in TRANSPORTS:
         raise ConnectorError(f"invalid transport {transport!r}")
+    if any(_PLACEHOLDER_RE.search(str(value)) for value in (root, host, port)):
+        return {
+            "schema": "openproof.connector-verify/1",
+            "transport": transport,
+            "connected": False,
+            "protocol_version": None,
+            "tools": [],
+            "health_ok": None,
+            "reason": "portable template placeholders are not a live connection; fill them first",
+            "demo": False,
+        }
     try:
         port = int(port)
     except (TypeError, ValueError) as exc:

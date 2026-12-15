@@ -430,6 +430,40 @@ try {
     parsed?.mcpServers?.openproof?.url === `${base}/api/mcp`,
     parsed?.mcpServers?.openproof?.url)
 
+  // 6) portable template: separate entry, real download, placeholders stay honest
+  const portableButton = page.locator('#connector-download-portable')
+  check('portable template entry visible', await portableButton.isVisible())
+  const portablePromise = page.waitForEvent('download', { timeout: 20000 })
+  await portableButton.click()
+  const portableDownload = await portablePromise
+  check('portable download filename',
+    /openproof-workbuddy-invite-portable\.md/.test(portableDownload.suggestedFilename()),
+    portableDownload.suggestedFilename())
+  const portableSaved = `${shots}/openproof-workbuddy-invite-portable.md`
+  await portableDownload.saveAs(portableSaved)
+  const portableMd = readFileSync(portableSaved, 'utf-8')
+  check('portable content lists placeholders and confirmation duty',
+    ['${OPENPROOF_PYTHON}', '${OPENPROOF_HOME}', '${OPENPROOF_HOST}',
+      '${OPENPROOF_PORT}', '需用户确认', '生成机实测'].every((x) => portableMd.includes(x)))
+  check('portable content does not claim a live connection',
+    /模板版/.test(portableMd) && /不是真实连接/.test(portableMd)
+      && !/已连接/.test(portableMd))
+  const portableBlocks = [...portableMd.matchAll(/```json\s*([\s\S]*?)```/g)]
+    .map((match) => { try { return JSON.parse(match[1]) } catch { return null } })
+  check('portable has two parseable transport templates',
+    portableBlocks.length === 2 && portableBlocks.every((b) => b?.mcpServers?.openproof))
+  check('portable stdio uses python placeholder',
+    portableBlocks[0]?.mcpServers?.openproof?.command === '${OPENPROOF_PYTHON}')
+  check('portable stdio uses home placeholder',
+    portableBlocks[0]?.mcpServers?.openproof?.env?.OPENPROOF_HOME === '${OPENPROOF_HOME}')
+  check('portable http uses host and port placeholders',
+    portableBlocks[1]?.mcpServers?.openproof?.url
+      === 'http://${OPENPROOF_HOST}:${OPENPROOF_PORT}/api/mcp')
+  check('portable UI note states not connected or verified',
+    /未连接、未验证/.test(await page.locator('#connector-portable-note').innerText()))
+  check('exact invite keeps real address after portable download',
+    md.includes(`http://127.0.0.1:${currentPort}/api/health`))
+
   await page.screenshot({ path: `${shots}/connector-page.png`, fullPage: true })
   check('no console errors', consoleErrors.length === 0, consoleErrors.join(' | '))
 } catch (error) {

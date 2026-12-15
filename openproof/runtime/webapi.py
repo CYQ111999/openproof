@@ -1008,6 +1008,10 @@ def connector_invite(root: Path, payload: Any, *,
     data = payload if isinstance(payload, Mapping) else {}
     connector_id = str(data.get("connector_id") or data.get("connector") or "workbuddy").strip()
     transport = str(data.get("transport") or "stdio").strip()
+    flag = data.get("portable", False)
+    if isinstance(flag, str):
+        flag = flag.strip().lower() in ("1", "true", "yes")
+    portable = bool(flag)
     if headers is not None:
         host, port = _served_origin(headers, served_port)
         _payload_origin(data, host, port)
@@ -1020,7 +1024,7 @@ def connector_invite(root: Path, payload: Any, *,
                            "port must be an integer", "bad_request") from exc
     try:
         return connector.invite(connector_id, root=root, host=host, port=port,
-                                transport=transport)
+                                transport=transport, portable=portable)
     except connector.ConnectorError as exc:
         raise ApiError(HTTPStatus.BAD_REQUEST, str(exc), "connector_error") from exc
 
