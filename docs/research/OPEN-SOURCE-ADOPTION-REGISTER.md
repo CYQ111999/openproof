@@ -138,3 +138,23 @@
 复用既有 `registry` / `planner` / `goalrun` / `verdict` / `evidence` / `taskstore`，未复制任何第三方源码；
 工具调用走真实执行产出 verdict/evidence，无假 PASS；不入站调度、不接云、不付费。
 `pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 依赖未变。
+
+---
+
+## 11. 批次 6 A 类高星能力隔离接入（2026-12-15）
+
+模式：**独立 venv + 子进程 CLI**，工具本体只在 venv 内 import，不进内核依赖、不复制源码。
+三工具各真跑小样本产出真实产物（HTML→Markdown / HTML→MD / CSV→JSON），失败路径真实 ERROR 非假 PASS。
+venv 与 pip 缓存全部落 D 盘；生成机路径为实测参照，**换机需替换** `OPENPROOF_EXTERNAL_TOOLS_ROOT` 指向本机 venv 根目录。
+
+| 工具 | 来源 URL / tag / 采集日期 | SPDX（来源） | venv 路径（生成机实测） | 子进程调用命令 | 复制程度 | 依赖/维护风险 | 审核状态 |
+|---|---|---|---|---|---|---|---|
+| Docling | https://github.com/docling-project/docling · v2.68.0 · 2026-12-15 | **MIT**（仓库 LICENSE + PyPI Classifier `License :: OSI Approved :: MIT License`）[A] | `D:/workbuddy工作文档/openproof-venvs/docling` | `<venv>/Scripts/python.exe <module.dir>/wrapper.py <subject> <run_dir>`；wrapper 内 `DocumentConverter().convert()` → `export_to_markdown()`/`export_to_dict()` | **仅调用工具 / 无代码复制** | 依赖树大（torch/transformers 等）；本机用 `docling-ibm-models>=3.9.1,<4` 元数据 + 轻量依赖支撑 HTML 纯解析路径；PDF/OCR 的 ML 模型需另装 torch，缺失时 `health()` 据实反映 | 已核实许可，已批准（隔离调用） |
+| MarkItDown | https://github.com/microsoft/markitdown · v0.1.10 · 2026-12-15 | **MIT**（仓库 LICENSE + PyPI `License-Expression: MIT`）[A] | `D:/workbuddy工作文档/openproof-venvs/markitdown` | `<venv>/Scripts/python.exe <module.dir>/wrapper.py <subject> <run_dir>`；wrapper 内 `MarkItDown().convert()` → `.markdown` | **仅调用工具 / 无代码复制** | 转换器注册表依赖多（magika/markdownify/xml/pptx/docx 等）；部分格式（Azure/OpenAI/语音）需额外依赖，缺失走真实 SKIPPED | 已核实许可，已批准（隔离调用） |
+| DuckDB | https://github.com/duckdb/duckdb · v1.5.4 · 2026-12-15 | **MIT**（DuckDB Foundation，仓库 LICENSE + PyPI `License-Expression: MIT`）[A] | `D:/workbuddy工作文档/openproof-venvs/duckdb` | `<venv>/Scripts/python.exe <module.dir>/wrapper.py <subject> <run_dir>`；wrapper 内 `duckdb.sql()` → 真实 CSV 查询结果 JSON | **仅调用工具 / 无代码复制** | 单 wheel 轻量、无重依赖；本地嵌入式查询无网络出站 | 已核实许可，已批准（隔离调用） |
+
+本轮新增 `openproof/runtime/external_tools.py`（三个 `CapabilityAdapter` 子类，复用既有 `adapters.invoke` 的 subprocess transport 与 `registry`/`manifest`/`planner`），
+新增 `tests/test_external_tools.py`（契约测试恒跑 + 真实 e2e 按 `health()` 真探测），
+新增 `docs/guides/EXTERNAL-TOOLS-GUIDE.md`（安装/启用/卸载/离线回退）。未复制任何第三方源码；
+未改内核 11 模块；`pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 未变。
+安装/启用/卸载与失败语义详见 `docs/guides/EXTERNAL-TOOLS-GUIDE.md`。

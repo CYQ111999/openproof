@@ -1,0 +1,75 @@
+# A 类外部工具接入指南（独立 venv + 子进程隔离）
+
+本指南说明 Docling / MarkItDown / DuckDB 三个外部工具在本机的安装、启用、卸载与离线回退。
+三者均为**独立 venv + 子进程 CLI**调用：工具本体只在 venv 内 import，绝不进入内核依赖。
+`pyproject.toml` 的 `dependencies=[]`、`web/package.json` 均不因此改变。
+
+> 路径为生成机（Windows + Git Bash）实测参照；**换机时替换** `OPENPROOF_EXTERNAL_TOOLS_ROOT` 指向本机 venv 根目录。
+> 任一工具缺失或不可 import 时，`health()` 返回 `healthy=false`，相关真实测试记为 `SKIPPED` 并附真实原因——**不冒充能力可用、不造假 PASS**。
+
+## 1. 路径约定（全部落 D 盘）
+
+| 项 | 生成机实测路径 | 说明 |
+|---|---|---|
+| venv 根目录 | `D:/workbuddy工作文档/openproof-venvs` | 三工具各一子目录 |
+| Docling venv | `D:/workbuddy工作文档/openproof-venvs/docling` | 文档解析 |
+| MarkItDown venv | `D:/workbuddy工作文档/openproof-venvs/markitdown` | 多格式→Markdown |
+| DuckDB venv | `D:/workbuddy工作文档/openproof-venvs/duckdb` | CSV/Parquet/SQL 查询 |
+| pip 缓存 | `D:/workbuddy工作文档/_pip_cache` | `PIP_CACHE_DIR` 指向此处 |
+| 覆盖变量 | `OPENPROOF_EXTERNAL_TOOLS_ROOT` | 改指向别的 venv 根目录即可换机 |
+
+## 2. 安装
+
+每个工具独立 venv，pip 缓存全部落 D 盘。安装前先打印路径确认：
+
+```bash
+BASE="D:/workbuddy工作文档/openproof-venvs"
+CACHE="D:/workbuddy工作文档/_pip_cache"
+mkdir -p "$BASE" "$CACHE"
+python -m venv "$BASE/<tool>"            # <tool> = docling | markitdown | duckdb
+"$BASE/<tool>/Scripts/python.exe" -m pip install --cache-dir "$CACHE" <package>
+```
+
+`<package>` 对应：`docling==2.68.0`、`markitdown==0.1.10`、`duckdb==1.5.4`。
+
+- Docling 依赖树较大（含 torch 等）；本机网络受限时可用 `--no-deps` 装本体后按 `health()` 提示逐个补轻量依赖。
+- 换机若网络通畅，直接 `pip install <package>` 一次装齐即可。
+- 所有下载/缓存经 `PIP_CACHE_DIR` 落 D 盘；如安装器试图写入 C 盘，立即停止并报告。
+
+## 3. 启用
+
+适配器在 `openproof/runtime/external_tools.py`，复用现有 `CapabilityAdapter` 契约与 `adapter.invoke` 子进程 transport，
+无需改内核。`materialize()` 会写出 `openproof.module.json` + `wrapper.py`，registry 通过既有 `discover()` 自动发现。
+
+```python
+from openproof.runtime.external_tools import external_adapters, health_external
+
+health_external()          # [{"adapter_id": ..., "healthy": True/False, "detail": ...}, ...]
+```
+
+子进程调用链（由 manifest 声明）：
+
+```
+{runtime.executable}  {module.dir}/wrapper.py  {subject}  {run_dir}
+```
+
+`runtime.executable` 指向 venv 内 python；wrapper 用该解释器 import 工具本体，产出
+`openproof-adapter/1` envelope（PASS 带真实产物，失败带真实 ERROR，绝不假 PASS）。
+
+## 4. 卸载
+
+直接删除对应 venv 子目录即可，内核与前端不受影响：
+
+```bash
+rm -rf "D:/workbuddy工作文档/openproof-venvs/<tool>"
+```
+
+卸载后 `health()` 对该工具返回 `healthy=false`，真实测试自动 `SKIPPED`。可选清理 pip 缓存：
+`rm -rf "D:/workbuddy工作文档/_pip_cache"`（仅当确认不需要离线复用时）。
+
+## 5. 离线回退与失败语义
+
+- **离线回退**：pip 缓存保留在 D 盘，断网时 `pip install --cache-dir "$CACHE" <package>` 可命中缓存离线重装。
+- **失败不冒充**：工具未安装 / import 失败 → `health().healthy=false` → 真实测试 `SKIPPED`（附真实 `detail`）；
+  工具存在但执行失败 → wrapper 返回 status=ERROR + 真实错误串，子进程 exit≠0，测试断言 ERROR，不判 PASS。
+- **零内核依赖**：三工具不写入 `pyproject.toml` / `web/package.json`，不 import 进内核；仅子进程隔离调用。
