@@ -73,3 +73,21 @@ rm -rf "D:/workbuddy工作文档/openproof-venvs/<tool>"
 - **失败不冒充**：工具未安装 / import 失败 → `health().healthy=false` → 真实测试 `SKIPPED`（附真实 `detail`）；
   工具存在但执行失败 → wrapper 返回 status=ERROR + 真实错误串，子进程 exit≠0，测试断言 ERROR，不判 PASS。
 - **零内核依赖**：三工具不写入 `pyproject.toml` / `web/package.json`，不 import 进内核；仅子进程隔离调用。
+
+## 6. 第二批：Playwright / Semgrep / 两个 MCP（同一 seam）
+
+四工具共用首批的 `_VenvToolAdapter` + wrapper 字符串 + manifest + `adapter_mod.invoke` subprocess transport，无第二套机制。
+
+| 工具 | venv / 运行时（生成机实测，换机替换） | 安装命令 | 子进程调用 |
+|---|---|---|---|
+| Playwright | venv `openproof-venvs/playwright`；node 包 `D:/workbuddy工作文档/_node_modules/node_modules/playwright`；Chrome `D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe` | 复用已装 node playwright（本机已验证真实渲染）；须设 `PLAYWRIGHT_BROWSERS_PATH=D:/workbuddy工作文档/_playwright_browsers` 时才下载浏览器，本方案用 `OPENPROOF_CHROMIUM` 指向现成 Chrome，**不下载 ~150MB 浏览器** | wrapper 内 `node render.js <node_modules> <chrome> <subject>` → 真实 title/文本 → `page.json` |
+| Semgrep | venv `openproof-venvs/semgrep` | `pip install --cache-dir "$CACHE" semgrep`（wheel ~62MB，网络慢时可能 SKIPPED） | `<venv>/Scripts/python.exe wrapper.py <subject> <run_dir>` → `python -m semgrep scan --config <local rule> --json` → `findings.json` |
+| Playwright MCP | venv `openproof-venvs/playwright-mcp`；CLI `<venv>/node_modules/@playwright/mcp/cli.js` | `npm install --cache <D盘cache> --prefix <venv> @playwright/mcp`（npm cache 落 D 盘） | wrapper 内 `node cli.js --headless` 子进程 → JSON-RPC `initialize` + `tools/list` 只读握手 → `mcp_session.json` |
+| Chrome DevTools MCP | venv `openproof-venvs/chrome-devtools-mcp`；CLI `<venv>/node_modules/chrome-devtools-mcp/build/index.js` | 同上 npm 装 `chrome-devtools-mcp`；需本机 Chrome（`OPENPROOF_CHROMIUM`） | 同上握手；无真实 Chrome → `health=false` + SKIPPED |
+
+**换机替换**：`OPENPROOF_EXTERNAL_TOOLS_ROOT`（venv 根）、`OPENPROOF_NODE_MODULES`（node playwright）、
+`OPENPROOF_CHROMIUM`（浏览器）、`OPENPROOF_MCP_CLI`（MCP cli.js）均可覆盖生成机路径。
+`PLAYWRIGHT_BROWSERS_PATH` 固定落 D 盘，禁止浏览器默认装到 C 盘 `AppData`。
+
+**失败语义**：工具未装 / CLI 缺失 / Chrome 缺失 → `health().healthy=false` → 真实测试 `SKIPPED` + 真实 detail；
+握手超时 / 扫描失败 / 渲染失败 → wrapper 返回 status=ERROR + 真实错误，exit≠0，绝不假 PASS / 假 MCP 会话。

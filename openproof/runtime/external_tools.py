@@ -305,6 +305,298 @@ if __name__ == "__main__":
 '''
 
 
+# Browser binary used by Playwright / chrome-devtools-mcp. Generated-machine
+# measured path; override with OPENPROOF_CHROMIUM on another machine. We reuse
+# the already-installed Chrome-for-Testing instead of downloading ~150 MB.
+CHROMIUM_PATH = ("D:/workbuddy工作文档/_browsers/chromium-1255/"
+                 "chrome-win64/chrome.exe")
+
+# Node CLI entry points, installed by npm into each venv's node_modules with
+# npm cache pinned to the D drive. Generated-machine paths; replace on another
+# machine or reinstall with the documented npm command.
+PLAYWRIGHT_MCP_CLI = ("D:/workbuddy工作文档/openproof-venvs/playwright-mcp/"
+                      "node_modules/@playwright/mcp/cli.js")
+CHROME_DEVTOOLS_MCP_CLI = ("D:/workbuddy工作文档/openproof-venvs/"
+                           "chrome-devtools-mcp/node_modules/"
+                           "chrome-devtools-mcp/out/Default/gen/src/bin/"
+                           "chrome-devtools-mcp.js")
+
+
+_PLAYWRIGHT_BODY = '''\
+
+# Playwright's node package is already installed on this machine. The wrapper
+# (running under its own venv interpreter) invokes it as a child process with a
+# real headless Chrome; nothing is imported into the OpenProof kernel.
+NODE_PLAYWRIGHT = os.environ.get(
+    "OPENPROOF_NODE_MODULES",
+    "D:/workbuddy工作文档/_node_modules/node_modules",
+)
+
+_JS_RENDER = r"""
+const pw = require(process.argv[2] + "/playwright");
+(async () => {
+  const b = await pw.chromium.launch({headless: true, executablePath: process.argv[3]});
+  try {
+    const p = await b.newPage();
+    await p.goto("file:///" + process.argv[4].replace(/\\\\/g, "/"));
+    process.stdout.write(JSON.stringify({title: await p.title(), text: await p.locator("body").innerText()}));
+  } finally { await b.close(); }
+})().catch(e => { console.error(e.message); process.exit(2); });
+"""
+
+
+def run(subject, run_dir):
+    import subprocess
+
+    chrome = os.environ.get("OPENPROOF_CHROMIUM", "D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe")
+    if not Path(chrome).is_file():
+        raise RuntimeError("chromium binary not found: " + chrome)
+    if not (Path(NODE_PLAYWRIGHT) / "playwright").is_dir():
+        raise RuntimeError("node playwright not found at " + NODE_PLAYWRIGHT)
+    js = run_dir / "render.js"
+    js.write_text(_JS_RENDER, encoding="utf-8")
+    proc = subprocess.run(
+        ["node", str(js), NODE_PLAYWRIGHT, chrome, str(Path(subject).resolve())],
+        capture_output=True, text=True, timeout=120,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError("node playwright failed: " + proc.stderr[:200])
+    data = json.loads(proc.stdout or "{}")
+    title, text = data.get("title") or "", data.get("text") or ""
+    if not text and not title:
+        raise RuntimeError("playwright returned empty page")
+    payload = {"title": title, "text": text, "url": Path(subject).name}
+    out = run_dir / "page.json"
+    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    row = {
+        "key": NAMESPACE + ".render",
+        "title": "Playwright headless render",
+        "status": "PASS",
+        "count": len(text),
+        "summary": "rendered %s: title=%r, %d text chars" % (subject.name, title, len(text)),
+        "items": [],
+    }
+    metrics = {"title_chars": len(title), "text_chars": len(text),
+               "sha256": __import__("hashlib").sha256(out.read_bytes()).hexdigest()}
+    evidence = [{"path": "page.json", "type": "json", "redacted": True}]
+    return [row], metrics, evidence
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(json.dumps({"error": "usage: wrapper.py <subject> <run_dir>"}))
+        return 2
+    subject = Path(argv[1]); run_dir = Path(argv[2]); run_dir.mkdir(parents=True, exist_ok=True)
+    started = now()
+    try:
+        rows, metrics, evidence = run(subject, run_dir)
+        payload = envelope("PASS", started, rows, metrics, evidence)
+    except Exception as exc:  # noqa: BLE001 - real failure only
+        payload = envelope("ERROR", started, [], {}, [],
+                           error="%s: %s" % (type(exc).__name__, exc),
+                           notes=["playwright not available or render failed"])
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0 if payload["status"] == "PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
+'''
+
+
+_SEMGREP_BODY = '''\
+
+def run(subject, run_dir):
+    import subprocess
+
+    rule = run_dir / "rule.yml"
+    rule.write_text(
+        "rules:\\n"
+        "  - id: openproof.demo-eval\\n"
+        "    languages: [python]\\n"
+        "    message: use of eval detected\\n"
+        "    severity: WARNING\\n"
+        "    pattern: eval(...)\\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "semgrep", "scan", "--config", str(rule),
+         "--json", "--quiet", str(subject)],
+        capture_output=True, text=True, timeout=240,
+    )
+    if proc.returncode not in (0, 1):
+        raise RuntimeError("semgrep exit %d: %s" % (proc.returncode, proc.stderr[:200]))
+    data = json.loads(proc.stdout or "{}")
+    results = data.get("results") or []
+    out = run_dir / "findings.json"
+    out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    row = {
+        "key": NAMESPACE + ".scan",
+        "title": "Semgrep static scan",
+        "status": "PASS",
+        "count": len(results),
+        "summary": "scanned %s: %d finding(s)" % (subject.name, len(results)),
+        "items": [{"check_id": r.get("check_id"), "path": r.get("path")} for r in results[:20]],
+    }
+    metrics = {"findings": len(results),
+               "sha256": __import__("hashlib").sha256(out.read_bytes()).hexdigest()}
+    evidence = [{"path": "findings.json", "type": "json", "redacted": True}]
+    return [row], metrics, evidence
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(json.dumps({"error": "usage: wrapper.py <subject> <run_dir>"}))
+        return 2
+    subject = Path(argv[1]); run_dir = Path(argv[2]); run_dir.mkdir(parents=True, exist_ok=True)
+    started = now()
+    try:
+        rows, metrics, evidence = run(subject, run_dir)
+        payload = envelope("PASS", started, rows, metrics, evidence)
+    except Exception as exc:  # noqa: BLE001 - real failure only
+        payload = envelope("ERROR", started, [], {}, [],
+                           error="%s: %s" % (type(exc).__name__, exc),
+                           notes=["semgrep not available or scan failed"])
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0 if payload["status"] == "PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
+'''
+
+
+def _mcp_body(cli_path: str, extra_args: str, chrome: bool = False) -> str:
+    """Wrapper that starts an MCP server as a child and does a real read-only
+    initialize + tools/list handshake using the same JSON-RPC frames as the
+    kernel client (protocol idea reused, server code never copied)."""
+    chrome_env = ''
+    if chrome:
+        chrome_env = ('    os.environ["CHROME_PATH"] = os.environ.get(\n'
+                      '        "OPENPROOF_CHROMIUM", ' + json.dumps(CHROMIUM_PATH) + ')\n')
+    return '''\
+
+def run(subject, run_dir):
+    import queue
+    import subprocess
+    import threading
+    import time
+
+    if not Path(subject).exists():
+        raise RuntimeError("subject does not exist: " + str(subject))
+    cli = os.environ.get("OPENPROOF_MCP_CLI", {cli})
+    if not Path(cli).is_file():
+        raise RuntimeError("MCP cli not found: " + cli)
+{chrome_env}    argv = ["node", cli] + {extra_args}
+    proc = subprocess.Popen(
+        argv, cwd=str(run_dir),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8", errors="replace", bufsize=1,
+    )
+    inbox = queue.Queue()
+
+    def pump():
+        try:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    inbox.put(json.loads(line))
+                except ValueError:
+                    pass
+        except Exception:
+            return
+
+    threading.Thread(target=pump, daemon=True).start()
+
+    def rpc(rid, method, params=None, notify=False):
+        msg = {{"jsonrpc": "2.0", "method": method, "params": params or {{}}}}
+        if not notify:
+            msg["id"] = rid
+        proc.stdin.write(json.dumps(msg) + chr(10))
+        proc.stdin.flush()
+        if notify:
+            return {{}}
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            try:
+                m = inbox.get(timeout=max(0.05, deadline - time.time()))
+            except queue.Empty:
+                break
+            if m.get("id") == rid:
+                if "error" in m:
+                    raise RuntimeError("MCP %s: %s" % (method, m["error"]))
+                return m.get("result") or {{}}
+        raise RuntimeError("MCP %s timed out" % method)
+
+    try:
+        init = rpc(1, "initialize", {{
+            "protocolVersion": "2024-11-05",
+            "capabilities": {{}},
+            "clientInfo": {{"name": "openproof-probe", "version": "0.1.0"}},
+        }})
+        proto = init.get("protocolVersion") or ""
+        rpc(0, "notifications/initialized", notify=True)
+        tools_result = rpc(2, "tools/list", {{}})
+        tools = [t for t in (tools_result.get("tools") or []) if isinstance(t, dict)]
+    finally:
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+    if not proto and not tools:
+        raise RuntimeError("MCP handshake produced no protocol/tools")
+    out = run_dir / "mcp_session.json"
+    out.write_text(json.dumps({{"protocolVersion": proto, "tools": [
+        {{"name": t.get("name"), "description": (t.get("description") or "")[:120]}}
+        for t in tools]}}, ensure_ascii=False, indent=2), encoding="utf-8")
+    row = {{
+        "key": NAMESPACE + ".handshake",
+        "title": "MCP server handshake (read-only)",
+        "status": "PASS",
+        "count": len(tools),
+        "summary": "MCP session protocol=%s, %d tool(s) listed" % (proto or "?", len(tools)),
+        "items": [{{"name": t.get("name")}} for t in tools[:20]],
+    }}
+    metrics = {{"tools": len(tools), "protocol_version": proto,
+               "sha256": __import__("hashlib").sha256(out.read_bytes()).hexdigest()}}
+    evidence = [{{"path": "mcp_session.json", "type": "json", "redacted": True}}]
+    return [row], metrics, evidence
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(json.dumps({{"error": "usage: wrapper.py <subject> <run_dir>"}}))
+        return 2
+    subject = Path(argv[1]); run_dir = Path(argv[2]); run_dir.mkdir(parents=True, exist_ok=True)
+    started = now()
+    try:
+        rows, metrics, evidence = run(subject, run_dir)
+        payload = envelope("PASS", started, rows, metrics, evidence)
+    except Exception as exc:  # noqa: BLE001 - real failure only
+        payload = envelope("ERROR", started, [], {{}}, [],
+                           error="%s: %s" % (type(exc).__name__, exc),
+                           notes=["MCP server unavailable or handshake failed"])
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0 if payload["status"] == "PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
+'''.format(cli=json.dumps(cli_path), chrome_env=chrome_env,
+           extra_args=json.dumps(extra_args.split()))
+
+
+_PLAYWRIGHT_MCP_BODY = _mcp_body(PLAYWRIGHT_MCP_CLI, "--headless")
+_CHROME_DEVTOOLS_MCP_BODY = _mcp_body(CHROME_DEVTOOLS_MCP_CLI, "--headless", chrome=True)
+
+
 # ---------------------------------------------------------------------------
 # adapter implementation
 # ---------------------------------------------------------------------------
@@ -486,12 +778,152 @@ class DuckDBAdapter(_VenvToolAdapter):
     _body = _DUCKDB_BODY
 
 
+class PlaywrightAdapter(_VenvToolAdapter):
+    module_id = "playwright.render"
+    capability_name = "render"
+    tool_dir = "playwright"
+    import_module = "playwright.sync_api"
+    name_text = "Playwright headless render (isolated venv)"
+    spdx = "Apache-2.0"  # installed node package.json + microsoft/playwright LICENSE
+    timeout_s = 180
+    _body = _PLAYWRIGHT_BODY
+
+    def health(self) -> AdapterHealth:
+        # Playwright runs via its node package in a child process. Probe the
+        # real prerequisites: venv interpreter, node playwright module and a
+        # real Chrome binary. Never report healthy on a fabricated render.
+        if not self._python.is_file():
+            return AdapterHealth(
+                healthy=False,
+                detail=f"venv interpreter missing at {self._python}",
+                design_state=False,
+            )
+        node_modules = os.environ.get(
+            "OPENPROOF_NODE_MODULES",
+            "D:/workbuddy工作文档/_node_modules/node_modules",
+        )
+        if not (Path(node_modules) / "playwright").is_dir():
+            return AdapterHealth(
+                healthy=False,
+                detail=f"node playwright missing at {node_modules}; install or set "
+                       f"OPENPROOF_NODE_MODULES",
+                design_state=False,
+            )
+        chrome = os.environ.get("OPENPROOF_CHROMIUM", CHROMIUM_PATH)
+        if not Path(chrome).is_file():
+            return AdapterHealth(
+                healthy=False,
+                detail=(f"chromium binary missing at {chrome}; set "
+                        f"OPENPROOF_CHROMIUM to a real browser (no fake render)"),
+                design_state=False,
+            )
+        return AdapterHealth(
+            healthy=True,
+            detail=f"node playwright at {node_modules}; chromium {chrome}",
+            design_state=False,
+        )
+
+
+class SemgrepAdapter(_VenvToolAdapter):
+    module_id = "semgrep.scan"
+    capability_name = "scan"
+    tool_dir = "semgrep"
+    import_module = "semgrep"
+    name_text = "Semgrep static scan (isolated venv)"
+    spdx = "LGPL-2.1-or-later"
+    timeout_s = 300
+    _body = _SEMGREP_BODY
+
+
+class _McpVenvAdapter(_VenvToolAdapter):
+    """MCP server is a node CLI in node_modules, not a python import.
+
+    health() probes the node runtime + the real cli.js entry point (and, for
+    chrome-devtools-mcp, the local Chrome binary) instead of importing a python
+    module. The wrapper itself starts the MCP server as a child and performs a
+    real initialize + tools/list handshake.
+    """
+
+    cli_path: str = ""
+    need_chrome: bool = False
+
+    def health(self) -> AdapterHealth:
+        if not self._python.is_file():
+            return AdapterHealth(
+                healthy=False,
+                detail=(f"venv interpreter missing at {self._python}; install "
+                        f"with the documented npm/pip command"),
+                design_state=False,
+            )
+        cli = os.environ.get("OPENPROOF_MCP_CLI", self.cli_path)
+        if not Path(cli).is_file():
+            return AdapterHealth(
+                healthy=False,
+                detail=f"MCP cli.js missing at {cli}; run the documented npm install",
+                design_state=False,
+            )
+        try:
+            r = subprocess.run(["node", "--version"], capture_output=True,
+                               text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return AdapterHealth(healthy=False, detail=f"node probe failed: {exc}",
+                                 design_state=False)
+        if r.returncode != 0:
+            return AdapterHealth(healthy=False,
+                                 detail="node --version failed: " + r.stderr[:200],
+                                 design_state=False)
+        if self.need_chrome:
+            chrome = os.environ.get("OPENPROOF_CHROMIUM", CHROMIUM_PATH)
+            if not Path(chrome).is_file():
+                return AdapterHealth(
+                    healthy=False,
+                    detail=(f"chrome binary missing at {chrome}; "
+                            f"chrome-devtools-mcp needs a real local Chrome"),
+                    design_state=False,
+                )
+        return AdapterHealth(
+            healthy=True,
+            detail=(f"MCP cli.js {cli} present; node {r.stdout.strip()}; "
+                    f"handshake verified at invoke time"),
+            design_state=False,
+        )
+
+
+class PlaywrightMcpAdapter(_McpVenvAdapter):
+    module_id = "playwright_mcp.session"
+    capability_name = "session"
+    tool_dir = "playwright-mcp"
+    import_module = "playwright"
+    name_text = "Playwright MCP server session (isolated venv)"
+    spdx = "Apache-2.0"
+    timeout_s = 180
+    _body = _PLAYWRIGHT_MCP_BODY
+    cli_path = PLAYWRIGHT_MCP_CLI
+
+
+class ChromeDevToolsMcpAdapter(_McpVenvAdapter):
+    module_id = "chrome_devtools_mcp.session"
+    capability_name = "session"
+    tool_dir = "chrome-devtools-mcp"
+    import_module = "chrome-devtools-mcp"
+    name_text = "Chrome DevTools MCP server session (isolated venv)"
+    spdx = "Apache-2.0"
+    timeout_s = 180
+    _body = _CHROME_DEVTOOLS_MCP_BODY
+    cli_path = CHROME_DEVTOOLS_MCP_CLI
+    need_chrome = True
+
+
 def external_adapters(tools_root_override: Optional[Path] = None
                       ) -> Tuple[CapabilityAdapter, ...]:
     return (
         DoclingAdapter(tools_root_override),
         MarkItDownAdapter(tools_root_override),
         DuckDBAdapter(tools_root_override),
+        PlaywrightAdapter(tools_root_override),
+        SemgrepAdapter(tools_root_override),
+        PlaywrightMcpAdapter(tools_root_override),
+        ChromeDevToolsMcpAdapter(tools_root_override),
     )
 
 

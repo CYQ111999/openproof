@@ -158,3 +158,26 @@ venv 与 pip 缓存全部落 D 盘；生成机路径为实测参照，**换机�
 新增 `docs/guides/EXTERNAL-TOOLS-GUIDE.md`（安装/启用/卸载/离线回退）。未复制任何第三方源码；
 未改内核 11 模块；`pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 未变。
 安装/启用/卸载与失败语义详见 `docs/guides/EXTERNAL-TOOLS-GUIDE.md`。
+
+---
+
+## 12. 批次 6 第二批：Playwright 系 + Semgrep 隔离接入（2026-12-15）
+
+沿用 §11 的 `_VenvToolAdapter` + wrapper 字符串 + manifest + `adapter_mod.invoke` subprocess transport，无第二套机制。
+四工具各独立 venv（全 D 盘），工具本体只在子进程调用、不 import 进内核、不复制源码。
+来源 SPDX 以**已安装包元数据 + 官方仓库 LICENSE** 为准（非任务提示词的转述）。
+
+| 工具 | 来源 URL / 版本 tag / 采集日期 | SPDX（来源实证） | venv / 运行时（生成机，换机替换） | 子进程调用命令 | 复制程度 | 依赖/维护风险 | 审核状态 |
+|---|---|---|---|---|---|---|---|
+| Playwright (node) | https://github.com/microsoft/playwright · v1.65.2 · 2026-12-15 | **Apache-2.0**（安装包 `package.json` license + 仓库 LICENSE [A]；任务提示词写 MIT 与实证不符，以实证为准） | node 包 `D:/workbuddy工作文档/_node_modules/node_modules/playwright`；venv `openproof-venvs/playwright`；Chrome `D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe` | wrapper 内 `node render.js <node_modules> <chrome> <subject>` → 真实 title/正文 → `page.json` | **仅调用工具 / 无代码复制** | 复用本机已装 node 包，零下载；Chrome 路径经 `OPENPROOF_CHROMIUM` 覆盖；`PLAYWRIGHT_BROWSERS_PATH` 固定 D 盘避免装 C 盘 | 已核实许可，已批准（隔离调用，真跑通过） |
+| Playwright MCP | https://github.com/microsoft/playwright-mcp · v0.0.87 · 2026-12-15 | **Apache-2.0**（安装包 `package.json` license + 仓库 package.json [A]） | venv `openproof-venvs/playwright-mcp`；CLI `<venv>/node_modules/@playwright/mcp/cli.js` | wrapper 内 `node cli.js --headless` 子进程 → JSON-RPC `initialize` + `tools/list` 只读握手 → `mcp_session.json` | **仅调用工具 / 无代码复制** | npm 安装（cache 落 D 盘）；握手真列工具（browser_close 等），不调用写操作、不接云 | 已核实许可，已批准（隔离调用，真跑通过） |
+| Chrome DevTools MCP | https://github.com/ChromeDevTools/chrome-devtools-mcp · v1.16.0 · 2026-12-15 | **Apache-2.0**（安装包 `package.json` license + 仓库 LICENSE [A]） | venv `openproof-venvs/chrome-devtools-mcp`；CLI `<venv>/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js` | 同上握手 → 真列工具（click 等）；需本机真实 Chrome（`OPENPROOF_CHROMIUM`） | **仅调用工具 / 无代码复制** | 依赖本机 Chrome；无 Chrome → `health=false` + SKIPPED，不冒充会话；只读 tools/list | 已核实许可，已批准（隔离调用，真跑通过） |
+| Semgrep | https://github.com/semgrep/semgrep · PyPI 1.189.0 · 2026-12-15 | **LGPL-2.1-or-later**（PyPI `License-Expression` + 官方文档 LGPL-2.1 [A]） | venv `openproof-venvs/semgrep` | 应 `<venv>/Scripts/python.exe wrapper.py <subject> <run_dir>` → `python -m semgrep scan --config <local rule> --json` → `findings.json` | **仅调用工具 / 无代码复制** | wheel 61.8MB，本机代理 ~10kB/s，19 分钟仅下载 6.3MB（反复 IncompleteRead）；**本轮 SKIPPED**，venv 无 semgrep 模块，`health=false` + 真实原因，测试 SKIPPED，不造假 PASS | 已核实许可；**安装受阻未启用**（网络），待网络恢复 `pip install --cache-dir "$CACHE" --retries 5 --timeout 120 semgrep` |
+
+本轮在 `external_tools.py` 新增 `PlaywrightAdapter` / `SemgrepAdapter` / `PlaywrightMcpAdapter` /
+`ChromeDevToolsMcpAdapter`（后两者覆写 `health()` 探测 node CLI + Chrome，而非 python import），
+扩展 `tests/test_external_tools.py`（PARAMS2 四工具：每工具 1 契约 + 1 真 e2e + 1 失败路径），
+更新 `docs/guides/EXTERNAL-TOOLS-GUIDE.md` §6。未复制任何第三方源码；未改内核 11 模块；
+`pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 未变。
+Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python playwright wheel 42.7MB 在本机速率需 ~95 分钟；
+该决策仍满足"独立 venv + 子进程 + 零内核依赖"，且工具本体不 import 进内核。

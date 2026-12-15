@@ -25,6 +25,15 @@ PARAMS = [
     (ex.DuckDBAdapter, "duckdb.query", "query", "duckdb"),
 ]
 
+# Batch 2: Playwright + Semgrep + two MCP servers (same seam, new adapters).
+PARAMS2 = [
+    (ex.PlaywrightAdapter, "playwright.render", "render", "playwright"),
+    (ex.SemgrepAdapter, "semgrep.scan", "scan", "semgrep"),
+    (ex.PlaywrightMcpAdapter, "playwright_mcp.session", "session", "playwright_mcp"),
+    (ex.ChromeDevToolsMcpAdapter, "chrome_devtools_mcp.session", "session",
+     "chrome_devtools_mcp"),
+]
+
 
 @pytest.fixture()
 def home(tmp_path, monkeypatch):
@@ -125,6 +134,26 @@ def _make_sample(kind: str, directory: Path) -> Path:
             encoding="utf-8",
         )
         return p
+    if kind == "playwright":
+        p = directory / "sample.html"
+        p.write_text(
+            "<html><head><title>Playwright real render</title></head>"
+            "<body><h1>OpenProof headless render sample</h1>"
+            "<p>Rendered by an isolated venv subprocess.</p></body></html>",
+            encoding="utf-8",
+        )
+        return p
+    if kind == "semgrep":
+        p = directory / "sample.py"
+        p.write_text(
+            "def risky(value):\n    return eval(value)\n",
+            encoding="utf-8",
+        )
+        return p
+    if kind in ("playwright_mcp", "chrome_devtools_mcp"):
+        p = directory / "subject.txt"
+        p.write_text("MCP handshake probe subject (read-only)\n", encoding="utf-8")
+        return p
     p = directory / "sample.csv"
     p.write_text("name,score\nalpha,10\nbeta,20\ngamma,30\n", encoding="utf-8")
     return p
@@ -165,6 +194,76 @@ def test_external_tool_real_e2e(cls, mid, cap, tool, home, tmp_path):
 @pytest.mark.parametrize("cls,mid,cap,tool", PARAMS)
 def test_external_tool_real_failure_is_error_not_fake_pass(cls, mid, cap, tool,
                                                             home, tmp_path):
+    a = _env_or_skip(cls)
+    a.materialize(home / "modules")
+    missing = tmp_path / "does-not-exist.bin"
+    run_dir = tmp_path / ("fail-" + tool)
+    outcome = a.invoke(cap, {}, run_dir=run_dir, subject=missing)
+    assert outcome.result.exit_code != 0
+    envelope = outcome.envelope
+    assert envelope is not None and envelope["status"] == "ERROR"
+    assert envelope["error"] and envelope["rows"] == []
+
+
+# ---------------------------------------------------------------------------
+# batch 2 (Playwright / Semgrep / two MCP servers)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cls,mid,cap,tool", PARAMS2)
+def test_external_batch2_honours_contract(cls, mid, cap, tool):
+    a = cls()
+    d = a.describe()
+    assert d.schema == adapter_mod.ADAPTER_CONTRACT_SCHEMA
+    assert d.origin == "builtin" and d.design_state is False
+    assert d.transports == ("subprocess",)
+    manifests = a.discover()
+    assert isinstance(manifests, tuple) and len(manifests) == 1
+    m = manifests[0]
+    assert m.id == mid and validate_manifest(m) == []
+    assert cap in {c.name for c in m.capabilities}
+    compile(a._wrapper_source(), tool + "/wrapper.py", "exec")
+    h = a.health()
+    assert isinstance(h.healthy, bool) and h.detail and h.design_state is False
+
+
+@pytest.mark.parametrize("cls,mid,cap,tool", PARAMS2)
+def test_external_batch2_real_e2e(cls, mid, cap, tool, home, tmp_path):
+    a = _env_or_skip(cls)  # health true only if the real tool is installed
+    written = a.materialize(home / "modules")
+    assert written and (written[0] / "openproof.module.json").is_file()
+    sample = _make_sample(tool, tmp_path)
+    run_dir = tmp_path / ("run-" + tool)
+    outcome = a.invoke(cap, {}, run_dir=run_dir, subject=sample)
+
+    assert outcome.result.exit_code == 0, (outcome.result.stdout[:800],)
+    assert outcome.result.transport == "subprocess"
+    envelope = outcome.envelope
+    assert envelope is not None, outcome.result.stdout[:800]
+    assert envelope["schema"] == "openproof-adapter/1"
+    assert envelope["module_id"] == mid
+    assert envelope["capability"] == cap
+    assert envelope["status"] == "PASS"
+    assert envelope["metrics"] and envelope["evidence"]
+
+    if tool == "playwright":
+        data = json.loads((run_dir / "page.json").read_text(encoding="utf-8"))
+        assert data["title"] == "Playwright real render"
+        assert "OpenProof headless render sample" in data["text"]
+    elif tool == "semgrep":
+        data = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
+        assert isinstance(data.get("results"), list)
+        assert any("eval" in (r.get("extra", {}).get("message", "")).lower()
+                   or r.get("check_id") for r in data["results"])
+    else:  # MCP servers: real handshake listed tools
+        data = json.loads((run_dir / "mcp_session.json").read_text(encoding="utf-8"))
+        assert isinstance(data.get("tools"), list) and data["tools"]
+        assert all(t.get("name") for t in data["tools"])
+
+
+@pytest.mark.parametrize("cls,mid,cap,tool", PARAMS2)
+def test_external_batch2_real_failure_is_error_not_fake_pass(cls, mid, cap, tool,
+                                                              home, tmp_path):
     a = _env_or_skip(cls)
     a.materialize(home / "modules")
     missing = tmp_path / "does-not-exist.bin"
