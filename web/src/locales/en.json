@@ -706,6 +706,24 @@
     "sessions_col_client": "Client",
     "sessions_col_transport": "Transport",
     "sessions_col_started": "Started",
-    "sessions_col_calls": "Calls"
+    "sessions_col_calls": "Calls",
+    "sessions_col_actions": "Action",
+    "sessions_view_calls": "View calls",
+    "calls_filter_label": "Session filter",
+    "calls_filter_clear": "Clear filter",
+    "calls_filtered_empty_title": "No MCP calls in this session",
+    "calls_filtered_empty_hint": "The active filter only shows real tools/call records attributed to this session.",
+    "calls_task_open": "View task and evidence",
+    "task_detail_title": "Task and evidence",
+    "task_detail_note": "Loaded from this task's real detail and evidence verification results; nothing is fabricated.",
+    "task_detail_close": "Close",
+    "task_detail_state": "Task state",
+    "task_detail_verdict": "Task verdict",
+    "task_detail_no_verdict": "No verdict",
+    "task_detail_no_evidence": "This task has no evidence",
+    "evidence_col_id": "Evidence ID",
+    "evidence_col_type": "Type",
+    "evidence_col_sha256": "SHA-256",
+    "evidence_col_integrity": "Integrity"
   }
 }

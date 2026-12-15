@@ -1044,3 +1044,118 @@ def test_connector_calls_legacy_event_without_source_is_unattributed(server):
     assert record["client_identity"] == "unattributed"
     assert record["client_name"] == "unattributed"
     assert record["session_id"] == ""
+
+
+# ---------------------------------------------------------------------------
+# v4: session filter on calls + drilldown data contract
+# ---------------------------------------------------------------------------
+
+def _publish_session_call(root, tool, *, task_id="", session_id="",
+                          client_name="unattributed", client_version=""):
+    from openproof.runtime import events as eventbus
+
+    return eventbus.publish(root, "mcp.tool.called", task_id=task_id or None,
+                             agent_id="mcp", payload={
+        "tool": tool, "verdict": "SKIPPED", "task_id": task_id,
+        "evidence_count": 0, "transport": "streamable_http",
+        "call_source": "mcp_jsonrpc_tools_call",
+        "client_identity": client_name if session_id else "unattributed",
+        "session_id": session_id,
+        "client_name": client_name or "unattributed",
+        "client_version": client_version,
+        "is_error": False,
+    })
+
+
+def test_connector_calls_filter_by_session_excludes_others_and_unattributed(server):
+    sid_a = "mcp-" + "a" * 24
+    sid_b = "mcp-" + "b" * 24
+    _publish_session_call(server.root, "a1", session_id=sid_a,
+                          client_name="WorkBuddy", client_version="1.0")
+    _publish_session_call(server.root, "u1")
+    _publish_session_call(server.root, "b1", session_id=sid_b,
+                          client_name="OtherClient", client_version="2.0")
+    _publish_session_call(server.root, "a2", session_id=sid_a,
+                          client_name="WorkBuddy", client_version="1.0")
+
+    status, filtered = _get(server, f"/api/connector/calls?session_id={sid_a}")
+    assert status == 200
+    assert [call["tool"] for call in filtered["calls"]] == ["a2", "a1"]
+    assert filtered["total"] == 2
+    assert filtered["demo"] is False
+    assert all(call["session_id"] == sid_a and call["client_name"] == "WorkBuddy"
+               for call in filtered["calls"])
+
+    status, other = _get(server, f"/api/connector/calls?session_id={sid_b}")
+    assert status == 200
+    assert [call["tool"] for call in other["calls"]] == ["b1"]
+    assert all(call["session_id"] == sid_b for call in other["calls"])
+
+    status, all_calls = _get(server, "/api/connector/calls")
+    assert status == 200
+    assert [call["tool"] for call in all_calls["calls"]] == ["a2", "b1", "u1", "a1"]
+    unattributed = [call for call in all_calls["calls"] if call["tool"] == "u1"]
+    assert unattributed[0]["session_id"] == ""
+    assert unattributed[0]["client_name"] == "unattributed"
+
+
+def test_connector_calls_filter_limit_is_latest_first_and_truncates_after_filter(server):
+    sid_a = "mcp-" + "a" * 24
+    sid_b = "mcp-" + "b" * 24
+    for index in (1, 2, 3):
+        _publish_session_call(server.root, f"a{index}", session_id=sid_a)
+        _publish_session_call(server.root, f"b{index}", session_id=sid_b)
+
+    status, limited = _get(server, f"/api/connector/calls?session_id={sid_a}&limit=2")
+    assert status == 200
+    assert [call["tool"] for call in limited["calls"]] == ["a3", "a2"]
+    assert limited["total"] == 2
+
+    status, one = _get(server, f"/api/connector/calls?session_id={sid_a}&limit=1")
+    assert status == 200
+    assert [call["tool"] for call in one["calls"]] == ["a3"]
+
+    status, full = _get(server, f"/api/connector/calls?session_id={sid_a}&limit=10")
+    assert status == 200
+    assert [call["tool"] for call in full["calls"]] == ["a3", "a2", "a1"]
+    assert full["total"] == 3
+
+
+def test_connector_calls_filter_unknown_and_invalid_session_id(server):
+    sid_a = "mcp-" + "a" * 24
+    _publish_session_call(server.root, "a1", session_id=sid_a)
+
+    unknown = "mcp-" + "f" * 24
+    status, payload = _get(server, f"/api/connector/calls?session_id={unknown}")
+    assert status == 200
+    assert payload["calls"] == []
+    assert payload["total"] == 0 and payload["demo"] is False
+
+    for bad in ("not-a-session", "mcp-zzzzzzzzzzzzzzzz", "mcp-" + "a" * 80,
+                "../etc/passwd"):
+        status, error = _get(server, f"/api/connector/calls?session_id={bad}")
+        assert status == 400, bad
+        assert error["error"]["code"] == "bad_request"
+
+
+def test_connector_calls_legacy_event_only_shows_without_filter(server):
+    from openproof.runtime import events as eventbus
+
+    sid_a = "mcp-" + "a" * 24
+    eventbus.publish(server.root, "mcp.tool.called", agent_id="mcp", payload={
+        "tool": "legacy-tool", "verdict": "SKIPPED", "task_id": "",
+        "evidence_count": 0, "transport": "stdio", "is_error": False,
+    })
+    _publish_session_call(server.root, "a1", session_id=sid_a)
+
+    status, all_calls = _get(server, "/api/connector/calls")
+    assert status == 200
+    assert [call["tool"] for call in all_calls["calls"]] == ["a1", "legacy-tool"]
+    legacy = all_calls["calls"][1]
+    assert legacy["session_id"] == ""
+    assert legacy["call_source"] == "unattributed"
+
+    status, filtered = _get(server, f"/api/connector/calls?session_id={sid_a}")
+    assert status == 200
+    assert [call["tool"] for call in filtered["calls"]] == ["a1"]
+    assert all(call["tool"] != "legacy-tool" for call in filtered["calls"])

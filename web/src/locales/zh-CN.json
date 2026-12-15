@@ -706,6 +706,24 @@
     "sessions_col_client": "客户端",
     "sessions_col_transport": "传输",
     "sessions_col_started": "开始时间",
-    "sessions_col_calls": "调用次数"
+    "sessions_col_calls": "调用次数",
+    "sessions_col_actions": "操作",
+    "sessions_view_calls": "查看调用",
+    "calls_filter_label": "当前会话筛选",
+    "calls_filter_clear": "清除筛选",
+    "calls_filtered_empty_title": "该会话暂无 MCP 调用",
+    "calls_filtered_empty_hint": "当前筛选只显示归属该会话的真实 tools/call 记录。",
+    "calls_task_open": "查看任务与证据",
+    "task_detail_title": "任务与证据",
+    "task_detail_note": "内容来自当前任务的真实详情与证据校验结果，不伪造任务或证据。",
+    "task_detail_close": "关闭",
+    "task_detail_state": "任务状态",
+    "task_detail_verdict": "任务裁决",
+    "task_detail_no_verdict": "无裁决",
+    "task_detail_no_evidence": "该任务暂无证据",
+    "evidence_col_id": "证据 ID",
+    "evidence_col_type": "类型",
+    "evidence_col_sha256": "SHA-256",
+    "evidence_col_integrity": "完整性"
   }
 }

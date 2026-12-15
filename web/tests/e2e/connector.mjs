@@ -114,10 +114,32 @@ try {
   check('real mcp call has evidence', Number(callResult?.evidence_ids?.length) >= 1)
 
   // A second real call without the session header must stay unattributed.
-  await api('/api/mcp', 'POST', {
+  const unattributedCall = await api('/api/mcp', 'POST', {
     jsonrpc: '2.0', id: 3, method: 'tools/call',
     params: { name: 'openproof_scan', arguments: { subject } },
   })
+  const unattributedTaskId = unattributedCall?.result?.structuredContent?.task_id
+  check('unattributed real call has task id', Boolean(unattributedTaskId))
+
+  // 2c) second real session with a different self-declared client and a call
+  const secondInit = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 20, method: 'initialize',
+    params: { clientInfo: { name: 'OtherClient', version: 'e2e-3.0' } },
+  })
+  const secondSessionId = secondInit.headers.get('mcp-session-id') || ''
+  check('second initialize returns distinct session id',
+    /^mcp-[0-9a-f]{24}$/.test(secondSessionId) && secondSessionId !== sessionId,
+    secondSessionId)
+  const secondSubject = `${shots}/connector-subject-other`
+  mkdirSync(secondSubject, { recursive: true })
+  writeFileSync(`${secondSubject}/other.py`, "# TODO: second client\nprint('other')\n", 'utf-8')
+  const otherCalled = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 21, method: 'tools/call',
+    params: { name: 'openproof_scan', arguments: { subject: secondSubject } },
+  }, { 'Mcp-Session-Id': secondSessionId })
+  const otherTaskId = otherCalled.json?.result?.structuredContent?.task_id
+  check('second session call has task id',
+    Boolean(otherTaskId) && otherTaskId !== callResult?.task_id, otherTaskId)
 
   const sessions = await api('/api/connector/sessions?limit=10')
   const sessionRecord = sessions.sessions?.find((s) => s.session_id === sessionId)
@@ -137,11 +159,27 @@ try {
   check('call without session header stays unattributed', Boolean(record?.task_id), JSON.stringify(record ?? null))
   check('call history marks transport', attributed?.transport === 'streamable_http', attributed?.transport)
 
+  // Backend session filter applies before latest-N truncation and stays honest.
+  const filteredApi = await api(`/api/connector/calls?session_id=${sessionId}&limit=50`)
+  check('api session filter returns only that session',
+    filteredApi.calls?.length > 0
+      && filteredApi.calls.every((c) => c.session_id === sessionId)
+      && !filteredApi.calls.some((c) => c.task_id === otherTaskId
+        || c.task_id === unattributedTaskId),
+    JSON.stringify(filteredApi.calls?.map((c) => c.tool)))
+  const unknownFilter = await api(`/api/connector/calls?session_id=mcp-${'f'.repeat(24)}`)
+  check('unknown session filter is real empty',
+    Array.isArray(unknownFilter.calls) && unknownFilter.calls.length === 0
+      && unknownFilter.total === 0 && unknownFilter.demo === false,
+    JSON.stringify(unknownFilter))
+  const invalidFilter = await fetch(`${base}/api/connector/calls?session_id=not-a-session`)
+  check('invalid session filter returns 400', invalidFilter.status === 400, invalidFilter.status)
+
   // 2b) read-only MCP tools over the same real session: real data, N/A verdict,
   // zero evidence on the call itself, real error for a missing task id.
   const listRes = await apiRaw('/api/mcp', 'POST', {
     jsonrpc: '2.0', id: 4, method: 'tools/call',
-    params: { name: 'openproof_task_list', arguments: { limit: 5 } },
+    params: { name: 'openproof_task_list', arguments: { limit: 50 } },
   }, { 'Mcp-Session-Id': sessionId })
   const listData = listRes.json?.result?.structuredContent
   check('task list read returns real task',
@@ -178,9 +216,10 @@ try {
   }, { 'Mcp-Session-Id': sessionId })
   check('task get missing id is real error', missingRes.json?.result?.isError === true)
 
-  const readonlyHistory = await api('/api/connector/calls?limit=20')
+  const readonlyHistory = await api('/api/connector/calls?limit=50')
   for (const tool of ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']) {
-    const records = readonlyHistory.calls?.filter?.((c) => c.tool === tool) ?? []
+    const records = readonlyHistory.calls?.filter?.((c) => c.tool === tool
+      && c.session_id === sessionId) ?? []
     check(`readonly ${tool} recorded as N/A with session source`,
       records.length > 0 && records.every((c) => c.verdict === 'N/A'
         && c.evidence_count === 0
@@ -206,6 +245,9 @@ try {
   await page.locator('#mcp-sessions').waitFor({ timeout: 10000 })
   const sessionsText = await page.locator('#mcp-sessions').innerText()
   check('page shows real session record', sessionsText.includes(sessionId.slice(0, 12)), sessionsText.slice(0, 240))
+  check('page shows second real session record',
+    sessionsText.includes(secondSessionId.slice(0, 12)) && /OtherClient/.test(sessionsText),
+    sessionsText.slice(0, 320))
   check('page shows session client and transport',
     /WorkBuddy/.test(sessionsText) && /streamable_http/.test(sessionsText), sessionsText.slice(0, 240))
   await page.locator('#mcp-calls').waitFor({ timeout: 10000 })
@@ -258,6 +300,101 @@ try {
   const olderAt = refreshedText.indexOf(callResult?.task_id ?? '__none__')
   check('refreshed view puts newest call first', newestAt >= 0 && olderAt >= 0 && newestAt < olderAt,
     refreshedText.slice(0, 240))
+
+  // 3c) session drill-down: view calls for one session, refresh keeps the
+  // filter, then clear it and return to the full call list.
+  const viewSessionOne = page.locator(`#session-calls-${sessionId}`)
+  await viewSessionOne.waitFor({ timeout: 10000 })
+  check('session row exposes view calls action', await viewSessionOne.isVisible())
+  const requestsBeforeFilter = callRequests.length
+  await viewSessionOne.click()
+  await page.waitForFunction(({ sid, otherTask }) => {
+    const filter = document.querySelector('#calls-filter')
+    const panel = document.querySelector('#mcp-calls')
+    const text = panel ? panel.innerText : ''
+    return Boolean(filter && filter.innerText.includes(sid)
+      && text.includes('openproof_scan')
+      && !text.includes(otherTask)
+      && !/(未标注来源|Unattributed)/.test(text))
+  }, { sid: sessionId, otherTask: otherTaskId }, { timeout: 20000 })
+  check('view calls issues real filtered request',
+    callRequests.slice(requestsBeforeFilter).some((url) => url.includes(`session_id=${sessionId}`)),
+    JSON.stringify(callRequests.slice(requestsBeforeFilter)))
+  const filteredRows = page.locator('#mcp-calls tbody tr')
+  const filteredRowCount = await filteredRows.count()
+  let onlySelectedSession = filteredRowCount > 0
+  for (let index = 0; index < filteredRowCount; index += 1) {
+    const rowText = await filteredRows.nth(index).innerText()
+    if (!rowText.includes(sessionId.slice(0, 12)) || rowText.includes(otherTaskId ?? '__none__')) {
+      onlySelectedSession = false
+    }
+  }
+  check('calls table only shows selected session rows', onlySelectedSession)
+
+  const filteredRefreshPromise = page.waitForRequest((req) =>
+    req.method() === 'GET'
+      && req.url().includes('/api/connector/calls')
+      && req.url().includes(`session_id=${sessionId}`), { timeout: 20000 })
+  await page.locator('#calls-refresh').click()
+  await filteredRefreshPromise
+  check('refresh preserves active session filter',
+    await page.locator('#calls-filter').isVisible()
+      && (await page.locator('#calls-filter').innerText()).includes(sessionId))
+
+  await page.locator('#calls-clear-filter').click()
+  await page.waitForFunction((otherTask) => {
+    const filter = document.querySelector('#calls-filter')
+    const panel = document.querySelector('#mcp-calls')
+    const text = panel ? panel.innerText : ''
+    return Boolean(filter === null && text.includes(otherTask)
+      && /(未标注来源|Unattributed)/.test(text))
+  }, otherTaskId, { timeout: 20000 })
+  check('clearing filter restores the full call list',
+    (await page.locator('#mcp-calls').innerText()).includes(callResult?.task_id ?? '__none__'))
+
+  // 3d) click a real task id to open real task + evidence metadata
+  const expectedTask = await api(`/api/tasks/${encodeURIComponent(callResult?.task_id)}`)
+  await page.locator(`#mcp-calls button[data-task-id="${callResult?.task_id}"]`).first().click()
+  await page.locator('#task-detail').waitFor({ timeout: 10000 })
+  await page.waitForFunction((eid) => {
+    const el = document.querySelector('#task-detail')
+    return Boolean(el && eid && el.innerText.includes(eid))
+  }, expectedTask.evidence_files?.[0]?.evidence_id, { timeout: 20000 })
+  const detailText = await page.locator('#task-detail').innerText()
+  check('task detail shows real task state and verdict',
+    detailText.includes(expectedTask.state)
+      && (!expectedTask.verdict || detailText.includes(expectedTask.verdict)),
+    detailText.slice(0, 300))
+  check('task detail shows real evidence metadata',
+    expectedTask.evidence_files?.length > 0
+      && expectedTask.evidence_files.every((file) => detailText.includes(file.evidence_id)
+        && detailText.includes(file.sha256)
+        && detailText.includes(file.type)
+        && detailText.includes(file.integrity)),
+    detailText.slice(0, 400))
+
+  // Read-only calls must not render a fake task link.
+  for (const tool of ['openproof_task_list', 'openproof_task_get', 'openproof_governance_timeline']) {
+    const rows = page.locator('#mcp-calls tbody tr', { hasText: tool })
+    const rowTotal = await rows.count()
+    let links = 0
+    for (let index = 0; index < rowTotal; index += 1) {
+      links += await rows.nth(index).locator('button[data-task-id]').count()
+    }
+    check(`readonly ${tool} row has no fake task link`, rowTotal > 0 && links === 0,
+      `rows=${rowTotal} links=${links}`)
+  }
+
+  // An unattributed call's real task can still be opened.
+  await page.locator('#task-detail-close').click()
+  await page.locator(`#mcp-calls button[data-task-id="${unattributedTaskId}"]`).first().click()
+  await page.waitForFunction((tid) => {
+    const el = document.querySelector('#task-detail')
+    return Boolean(el && el.innerText.includes(tid))
+  }, unattributedTaskId, { timeout: 20000 })
+  check('unattributed call task opens real detail',
+    (await page.locator('#task-detail').innerText()).includes(unattributedTaskId))
+  await page.locator('#task-detail-close').click()
 
   // 4) HTTP transport selection drives an HTTP verify handshake
   await page.getByRole('button', { name: 'Streamable HTTP' }).first().click()

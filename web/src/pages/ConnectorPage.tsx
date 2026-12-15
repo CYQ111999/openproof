@@ -2,10 +2,12 @@ import { useState } from 'react'
 import {
   CheckCircle2,
   Download,
+  Eye,
   FileCode2,
   PlugZap,
   RefreshCw,
   Server,
+  X,
   XCircle,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -210,10 +212,14 @@ function McpSessionsPanel({
   state,
   refreshing,
   onRefresh,
+  activeSession,
+  onViewCalls,
 }: {
   state: McpSessionsResponse | null
   refreshing: boolean
   onRefresh: () => void
+  activeSession: string
+  onViewCalls: (sessionId: string) => void
 }) {
   const { t } = useTranslation()
   const sessions: McpSessionRecord[] = state?.sessions ?? []
@@ -223,6 +229,7 @@ function McpSessionsPanel({
     t('connectors.sessions_col_transport'),
     t('connectors.sessions_col_started'),
     t('connectors.sessions_col_calls'),
+    t('connectors.sessions_col_actions'),
   ]
 
   return (
@@ -277,6 +284,18 @@ function McpSessionsPanel({
                     {session.started_at ? new Date(session.started_at).toLocaleString() : '—'}
                   </td>
                   <td className="border-b border-line/60 px-2 py-1.5">{session.call_count}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    <Button
+                      id={session.session_id ? `session-calls-${session.session_id}` : undefined}
+                      size="sm"
+                      variant={activeSession === session.session_id ? 'primary' : 'secondary'}
+                      icon={<Eye size={12} />}
+                      disabled={!session.session_id}
+                      onClick={() => onViewCalls(session.session_id)}
+                    >
+                      {t('connectors.sessions_view_calls')}
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -291,10 +310,16 @@ function McpCallsPanel({
   state,
   refreshing,
   onRefresh,
+  activeSession,
+  onClearSession,
+  onSelectTask,
 }: {
   state: McpCallsResponse | null
   refreshing: boolean
   onRefresh: () => void
+  activeSession: string
+  onClearSession: () => void
+  onSelectTask: (taskId: string) => void
 }) {
   const { t } = useTranslation()
   const calls: McpCallRecord[] = state?.calls ?? []
@@ -327,12 +352,33 @@ function McpCallsPanel({
           {refreshing ? t('connectors.calls_refreshing') : t('connectors.calls_refresh')}
         </Button>
       </div>
+      {activeSession ? (
+        <div
+          id="calls-filter"
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-sm border border-line bg-surface-2 px-2.5 py-2"
+        >
+          <span className="font-mono text-3xs text-faint">{t('connectors.calls_filter_label')}</span>
+          <span className="min-w-0" title={activeSession}><Code>{activeSession}</Code></span>
+          <Button
+            id="calls-clear-filter"
+            size="sm"
+            icon={<X size={12} />}
+            onClick={onClearSession}
+          >
+            {t('connectors.calls_filter_clear')}
+          </Button>
+        </div>
+      ) : null}
       {calls.length === 0 ? (
         <div className="mt-3">
           <EmptyState
             icon={<Server size={20} strokeWidth={1.4} />}
-            title={t('connectors.calls_empty_title')}
-            hint={t('connectors.calls_empty_hint')}
+            title={activeSession
+              ? t('connectors.calls_filtered_empty_title')
+              : t('connectors.calls_empty_title')}
+            hint={activeSession
+              ? t('connectors.calls_filtered_empty_hint')
+              : t('connectors.calls_empty_hint')}
           />
         </div>
       ) : (
@@ -355,7 +401,19 @@ function McpCallsPanel({
                   </td>
                   <td className="border-b border-line/60 px-2 py-1.5">{call.tool}</td>
                   <td className="border-b border-line/60 px-2 py-1.5">{call.verdict}</td>
-                  <td className="border-b border-line/60 px-2 py-1.5">{call.task_id || '—'}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    {call.task_id ? (
+                      <button
+                        type="button"
+                        data-task-id={call.task_id}
+                        title={t('connectors.calls_task_open')}
+                        onClick={() => onSelectTask(call.task_id)}
+                        className="cursor-pointer text-left text-accent hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        {call.task_id}
+                      </button>
+                    ) : '—'}
+                  </td>
                   <td className="border-b border-line/60 px-2 py-1.5">{call.evidence_count}</td>
                   <td className="border-b border-line/60 px-2 py-1.5">
                     <div className="flex flex-col gap-0.5">
@@ -383,12 +441,114 @@ function McpCallsPanel({
   )
 }
 
+function TaskDetailPanel({
+  taskId,
+  onClose,
+}: {
+  taskId: string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const detail = useAsync(() => api.task(taskId), [taskId])
+  const evidenceColumns = [
+    t('connectors.evidence_col_id'),
+    t('connectors.evidence_col_type'),
+    t('connectors.evidence_col_sha256'),
+    t('connectors.evidence_col_integrity'),
+  ]
+
+  return (
+    <Panel
+      id="task-detail"
+      title={(
+        <span className="flex items-center gap-2">
+          <FileCode2 size={13} className="text-accent" />
+          {t('connectors.task_detail_title')}
+        </span>
+      )}
+      meta={taskId}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-[68ch] text-[11.5px] leading-relaxed text-faint">
+          {t('connectors.task_detail_note')}
+        </p>
+        <Button
+          id="task-detail-close"
+          size="sm"
+          icon={<X size={12} />}
+          onClick={onClose}
+        >
+          {t('connectors.task_detail_close')}
+        </Button>
+      </div>
+      {detail.error ? (
+        <ErrorState error={detail.error} onRetry={detail.refresh} />
+      ) : detail.loading && !detail.data ? (
+        <div className="p-4 font-mono text-3xs text-faint">{t('connectors.loading')}</div>
+      ) : detail.data ? (
+        <div className="mt-3 space-y-4">
+          <FieldGrid>
+            <Field label={t('connectors.task_detail_state')}>
+              <span className="font-mono text-[11px] text-ink-2">{detail.data.state}</span>
+            </Field>
+            <Field label={t('connectors.task_detail_verdict')}>
+              <span className="font-mono text-[11px] text-ink-2">
+                {detail.data.verdict ?? t('connectors.task_detail_no_verdict')}
+              </span>
+            </Field>
+          </FieldGrid>
+          {detail.data.evidence_files.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<FileCode2 size={18} strokeWidth={1.4} />}
+              title={t('connectors.task_detail_no_evidence')}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-3xs">
+                <thead>
+                  <tr className="text-faint">
+                    {evidenceColumns.map((column) => (
+                      <th key={column} className="border-b border-line px-2 py-1.5 text-left font-normal">
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.data.evidence_files.map((file) => (
+                    <tr key={file.evidence_id} className="text-ink-2">
+                      <td className="border-b border-line/60 px-2 py-1.5">{file.evidence_id}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5">{file.type}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5 break-all">{file.sha256}</td>
+                      <td className={`border-b border-line/60 px-2 py-1.5 ${
+                        file.integrity === 'ok' ? 'text-pass' : 'text-fail'
+                      }`}>
+                        {file.integrity}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </Panel>
+  )
+}
+
 export function ConnectorPage() {
   const { t } = useTranslation()
   const connectors = useAsync(() => api.connectors(), [])
   const discovery = useAsync(() => api.mcpDiscovery(), [])
   const sessions = useAsync(() => api.mcpSessions(), [])
-  const calls = useAsync(() => api.mcpCalls(), [])
+  const [selectedSession, setSelectedSession] = useState('')
+  const [selectedTask, setSelectedTask] = useState('')
+  const calls = useAsync(
+    () => api.mcpCalls(50, selectedSession || undefined),
+    [selectedSession],
+  )
   const refreshMcp = () => {
     sessions.refresh()
     calls.refresh()
@@ -469,6 +629,8 @@ export function ConnectorPage() {
           state={sessions.data}
           refreshing={sessions.refreshing}
           onRefresh={refreshMcp}
+          activeSession={selectedSession}
+          onViewCalls={setSelectedSession}
         />
       )}
 
@@ -481,8 +643,19 @@ export function ConnectorPage() {
           state={calls.data}
           refreshing={calls.refreshing}
           onRefresh={refreshMcp}
+          activeSession={selectedSession}
+          onClearSession={() => setSelectedSession('')}
+          onSelectTask={setSelectedTask}
         />
       )}
+
+      {selectedTask ? (
+        <TaskDetailPanel
+          key={selectedTask}
+          taskId={selectedTask}
+          onClose={() => setSelectedTask('')}
+        />
+      ) : null}
 
       {verifyError ? <p className="font-mono text-3xs text-fail">{verifyError}</p> : null}
     </div>

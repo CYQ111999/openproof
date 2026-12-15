@@ -82,6 +82,8 @@ _EXEC_STATES = ("queued", "running", "succeeded", "failed", "cancelled")
 _VERDICTS = ("PASS", "WARNING", "FAIL", "SKIPPED", "ERROR")
 DEFAULT_CONNECTOR_HOST = "127.0.0.1"
 DEFAULT_CONNECTOR_PORT = 8765
+# Same shape mcpserver.new_session_id() emits; a filter value must match it.
+_MCP_SESSION_FILTER_RE = re.compile(r"^mcp-[0-9a-f]{16,64}$")
 
 
 class ApiError(Exception):
@@ -1050,19 +1052,38 @@ def connector_verify(root: Path, payload: Any = None, *,
         raise ApiError(HTTPStatus.BAD_REQUEST, str(exc), "connector_error") from exc
 
 
-def connector_calls(root: Path, *, limit: int = 50) -> Dict[str, Any]:
-    """Recent MCP tool calls, read back from the canonical event stream."""
+def connector_calls(root: Path, *, limit: int = 50,
+                    session_id: str = "") -> Dict[str, Any]:
+    """Recent MCP tool calls, read back from the canonical event stream.
+
+    ``session_id`` is an optional exact filter applied before the latest-N
+    truncation, so a filtered query still returns the newest N calls of that
+    session. Unknown sessions simply yield an empty list, never an error.
+    """
     try:
         limit = int(limit)
     except (TypeError, ValueError) as exc:
         raise ApiError(HTTPStatus.BAD_REQUEST, "limit must be an integer",
                        "bad_request") from exc
     limit = max(1, min(limit, 200))
+    session_filter = str(session_id or "").strip()
+    if session_filter and not _MCP_SESSION_FILTER_RE.fullmatch(session_filter):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "invalid session_id",
+                       "bad_request")
     # eventbus.query() walks the stream from the oldest event and stops at
     # ``limit``; asking it for only ``limit`` rows would return the stalest
-    # batch. Read the full matching set, keep the tail, then reverse so the
-    # caller always gets "latest N, newest first".
+    # batch. Read the full matching set, apply the session filter first, keep
+    # the tail, then reverse so the caller always gets "latest N, newest first".
     matched = eventbus.query(root, event_type="mcp.tool.called", limit=None)
+    if session_filter:
+        filtered: List[Dict[str, Any]] = []
+        for event in matched:
+            payload = event.get("payload") or event.get("data") or {}
+            if not isinstance(payload, dict):
+                continue
+            if str(payload.get("session_id") or "") == session_filter:
+                filtered.append(event)
+        matched = filtered
     recent = matched[-limit:]
     calls: List[Dict[str, Any]] = []
     for event in reversed(recent):
@@ -1883,7 +1904,9 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         if path in ("/connector/calls", "/connector/calls/"):
             self._guard_stream()
             limit = _int_param(query, "limit", 50, 1, 200)
-            self._send_json(connector_calls(root, limit=limit))
+            session_id = _first(query, "session_id") or ""
+            self._send_json(connector_calls(root, limit=limit,
+                                            session_id=session_id))
             return
 
         if path in ("/connector/sessions", "/connector/sessions/"):

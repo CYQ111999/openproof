@@ -186,7 +186,8 @@ export const api = {
     mutate<ConnectorInvite>('/connectors/invite', 'POST', body),
   connectorVerify: (body: unknown = {}) =>
     mutate<ConnectorVerify>('/connectors/verify', 'POST', body),
-  mcpCalls: (limit = 50) => request<McpCallsResponse>(`/connector/calls?limit=${limit}`),
+  mcpCalls: (limit = 50, sessionId?: string) =>
+    request<McpCallsResponse>(`/connector/calls${query({ limit, session_id: sessionId })}`),
   mcpSessions: (limit = 50) =>
     request<McpSessionsResponse>(`/connector/sessions?limit=${limit}`),
 }
