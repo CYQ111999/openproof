@@ -1,12 +1,12 @@
-# Contributor note (prepared, not published)
+# Contributor note
 
 [English](#note-english) | [简体中文](#note-简体中文)
 
 <a id="note-english"></a>
 
-OpenProof has not been published yet. This note describes what a contributor
-will be asked to do once a public repository exists; it is not an invitation
-to submit changes today.
+OpenProof is public at https://github.com/CYQ111999/openproof and accepts
+contributions under the scope and merge rules linked below. This note describes
+what a contributor will be asked to do.
 
 ## Where the rules live
 
@@ -48,12 +48,12 @@ Security reports: [`SECURITY.md`](../../SECURITY.md), not a public issue.
 
 <a id="note-简体中文"></a>
 
-# 贡献者说明（已准备，未发布）
+# 贡献者说明
 
 [English](#note-english) | [简体中文](#note-简体中文)
 
-OpenProof 尚未发布。本文说明公开仓库建立后对贡献者的要求；它不是现在就
-提交改动的邀请。
+OpenProof 已在 https://github.com/CYQ111999/openproof 公开，并按下列规则接受贡献。
+本文说明对贡献者的要求。
 
 ## 规则在哪里
 

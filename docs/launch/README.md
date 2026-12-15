@@ -4,9 +4,10 @@
 
 <a id="english"></a>
 
-Everything in this directory is **prepared, not published**. No repository, tag,
-release or post exists yet. Nothing here should be copied to a public channel
-until the release is approved.
+The repository at https://github.com/CYQ111999/openproof is **public**; these
+materials are ready to use. No `git tag` or formal release exists yet — see
+[`PUBLIC-CONTRIBUTION-GOVERNANCE.md` §7](../PUBLIC-CONTRIBUTION-GOVERNANCE.md)
+before creating one.
 
 | File | Use |
 |---|---|
@@ -44,8 +45,9 @@ call a skipped check a pass, gives CI a stable exit code.*
 
 [English](#english) | [简体中文](#简体中文)
 
-本目录中的一切都是**已准备，未发布**。目前没有仓库、tag、release 或帖子存在。
-在发布获批之前，这里的内容都不得复制到公开渠道。
+仓库 https://github.com/CYQ111999/openproof 已**公开**，本目录材料可直接使用。
+目前尚无 `git tag` 或正式 release；创建前请先按
+[`PUBLIC-CONTRIBUTION-GOVERNANCE.md` §7](../PUBLIC-CONTRIBUTION-GOVERNANCE.md) 签字。
 
 | 文件 | 用途 |
 |---|---|

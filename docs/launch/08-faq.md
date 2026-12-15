@@ -1,4 +1,4 @@
-# Launch FAQ (prepared, not published)
+# Launch FAQ
 
 [English](#faq-english) | [简体中文](#faq-简体中文)
 
@@ -79,16 +79,16 @@ required.
 
 ## Where do I report problems?
 
-After the repository is published: GitHub Issues, using the prepared bug
-template. Security vulnerabilities must go through `SECURITY.md`, not a
-public issue. Until publication, the project remains local-only.
+GitHub Issues at https://github.com/CYQ111999/openproof/issues, using the
+prepared bug template. Security vulnerabilities must go through `SECURITY.md`,
+not a public issue.
 
 
 ---
 
 <a id="faq-简体中文"></a>
 
-# 发布常见问题（已准备，未发布）
+# 发布常见问题
 
 [English](#faq-english) | [简体中文](#faq-简体中文)
 
@@ -158,5 +158,5 @@ GitHub Actions 上运行。
 
 ## 我去哪里报告问题？
 
-仓库发布后：GitHub Issues，使用已准备的 bug 模板。安全漏洞必须走
-`SECURITY.md`，而不是公开 issue。发布之前项目仅保存在本地。
+通过 https://github.com/CYQ111999/openproof/issues 的 GitHub Issues，使用已准备的
+bug 模板。安全漏洞必须走 `SECURITY.md`，而不是公开 issue。

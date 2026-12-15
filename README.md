@@ -1,8 +1,15 @@
 # OpenProof
 
+[![CI](https://github.com/CYQ111999/openproof/actions/workflows/ci.yml/badge.svg)](https://github.com/CYQ111999/openproof/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE) [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](pyproject.toml) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md) [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-0-green.svg)](pyproject.toml)
+
 **A local-first verification layer for AI-generated code.** / **面向 AI 生成代码的本地优先验证层。**
 
-[English](#english) | [简体中文](#简体中文)
+[English](#english) | [简体中文](#简体中文) · [Docs Index](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md)
+
+> **OpenProof 已公开并欢迎贡献。** 范围白名单、红线与合并要求见
+> [`docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md`](docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md)。
+> **Now public and accepting contributions.** Scope, red lines and merge gate:
+> [`docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md`](docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md).
 
 ---
 
@@ -635,9 +642,10 @@ skip or weaken existing tests.
 Module map: [`docs/architecture.md`](docs/architecture.md). Optional analyzer
 licenses: [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
 
-**Feedback:** once the repository is published, report bugs and feature
-requests through its GitHub Issues (templates are in `.github/ISSUE_TEMPLATE/`).
-Until then the project is local-only and no public tracker exists. Security
+**Feedback:** report bugs and feature requests through
+[GitHub Issues](https://github.com/CYQ111999/openproof/issues) (templates in
+`.github/ISSUE_TEMPLATE/`). External contributions: fork + PR under the
+[public contribution rules](docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md). Security
 issues: [`SECURITY.md`](SECURITY.md); please do not open a public issue.
 
 Documentation: [bilingual user guide](docs/user-guide/README.md),
@@ -1213,9 +1221,10 @@ python run.py scan . --output .tmp-check
 模块地图：[`docs/architecture.md`](docs/architecture.md)。可选分析器许可证：
 [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md)。
 
-**反馈：** 仓库发布后，通过其 GitHub Issues 报告 bug 和功能请求（模板在
-`.github/ISSUE_TEMPLATE/`）。在那之前项目仅保存在本地，没有公开 issue 追踪器。
-安全问题见 [`SECURITY.md`](SECURITY.md)；请勿公开 issue。
+**反馈：** 通过 [GitHub Issues](https://github.com/CYQ111999/openproof/issues)
+报告 bug 和功能请求（模板在 `.github/ISSUE_TEMPLATE/`）。外部贡献请 fork + PR，
+遵守[公开贡献规则](docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md)。安全问题见
+[`SECURITY.md`](SECURITY.md)；请勿公开 issue。
 
 文档：[双语用户指南](docs/user-guide/README.md)、
 [风险规则](docs/risk-rules.md)、[JSON schema](docs/schema.md)、

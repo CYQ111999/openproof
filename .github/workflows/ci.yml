@@ -1,7 +1,7 @@
 name: CI
 
-# Local-only addition: this file is not a repository, push, release or publish
-# action. It defines the checks a future official repository would run.
+# CI gate for the public repository. Runs on push and pull_request to main
+# with read-only contents permission; fork PRs never receive secrets.
 on:
   push:
     branches: [main]
