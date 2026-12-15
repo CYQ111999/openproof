@@ -57,6 +57,7 @@ LEGACY_TO_EVENT = {
     "AGENT_INVOKED": "agent.invoked",
     "TOOL_EXECUTED": "tool.executed",
     "MCP_TOOL_CALLED": "mcp.tool.called",
+    "MCP_SESSION_STARTED": "mcp.session.started",
     # Batch 4: mainline governance direction changes.
     "DIRECTION_PROPOSAL": "direction.proposal",
     "DIRECTION_APPROVED": "direction.approved",
@@ -93,6 +94,7 @@ EVENT_TO_LEGACY = {
     "agent.invoked": "AGENT_INVOKED",
     "tool.executed": "TOOL_EXECUTED",
     "mcp.tool.called": "MCP_TOOL_CALLED",
+    "mcp.session.started": "MCP_SESSION_STARTED",
     "direction.proposal": "DIRECTION_PROPOSAL",
     "direction.approved": "DIRECTION_APPROVED",
     "direction.rejected": "DIRECTION_REJECTED",

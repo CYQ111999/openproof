@@ -23,6 +23,8 @@ import type {
   McpCallRecord,
   McpCallsResponse,
   McpDiscovery,
+  McpSessionRecord,
+  McpSessionsResponse,
 } from '@/lib/types'
 
 /** Download a generated invite as a real .md file from its returned content. */
@@ -197,6 +199,94 @@ function ConnectorCard({
   )
 }
 
+function clientText(t: (key: string) => string, name: string, version: string) {
+  const label = name && name !== 'unattributed'
+    ? name
+    : t('connectors.client_unattributed')
+  return version ? `${label} ${version}` : label
+}
+
+function McpSessionsPanel({
+  state,
+  refreshing,
+  onRefresh,
+}: {
+  state: McpSessionsResponse | null
+  refreshing: boolean
+  onRefresh: () => void
+}) {
+  const { t } = useTranslation()
+  const sessions: McpSessionRecord[] = state?.sessions ?? []
+  const columns = [
+    t('connectors.sessions_col_session'),
+    t('connectors.sessions_col_client'),
+    t('connectors.sessions_col_transport'),
+    t('connectors.sessions_col_started'),
+    t('connectors.sessions_col_calls'),
+  ]
+
+  return (
+    <Panel
+      id="mcp-sessions"
+      title={<span className="flex items-center gap-2"><Server size={13} className="text-accent" />{t('connectors.sessions_title')}</span>}
+      meta={`${sessions.length}`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-[68ch] text-[11.5px] leading-relaxed text-faint">{t('connectors.sessions_note')}</p>
+        <Button
+          id="sessions-refresh"
+          size="sm"
+          icon={<RefreshCw size={12} />}
+          loading={refreshing}
+          onClick={onRefresh}
+        >
+          {refreshing ? t('connectors.calls_refreshing') : t('connectors.sessions_refresh')}
+        </Button>
+      </div>
+      {sessions.length === 0 ? (
+        <div className="mt-3">
+          <EmptyState
+            icon={<Server size={20} strokeWidth={1.4} />}
+            title={t('connectors.sessions_empty_title')}
+            hint={t('connectors.sessions_empty_hint')}
+          />
+        </div>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full border-collapse font-mono text-3xs">
+            <thead>
+              <tr className="text-faint">
+                {columns.map((column) => (
+                  <th key={column} className="border-b border-line px-2 py-1.5 text-left font-normal">
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((session) => (
+                <tr key={session.session_id || `${session.sequence}`} className="text-ink-2">
+                  <td className="border-b border-line/60 px-2 py-1.5" title={session.session_id}>
+                    {session.session_id ? `${session.session_id.slice(0, 12)}…` : '—'}
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    {clientText(t, session.client_name, session.client_version)}
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{session.transport}</td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
+                    {session.started_at ? new Date(session.started_at).toLocaleString() : '—'}
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">{session.call_count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 function McpCallsPanel({
   state,
   refreshing,
@@ -214,6 +304,7 @@ function McpCallsPanel({
     t('connectors.calls_col_verdict'),
     t('connectors.calls_col_task'),
     t('connectors.calls_col_evidence'),
+    t('connectors.calls_col_session'),
     t('connectors.calls_col_source'),
     t('connectors.calls_col_transport'),
   ]
@@ -267,6 +358,16 @@ function McpCallsPanel({
                   <td className="border-b border-line/60 px-2 py-1.5">{call.task_id || '—'}</td>
                   <td className="border-b border-line/60 px-2 py-1.5">{call.evidence_count}</td>
                   <td className="border-b border-line/60 px-2 py-1.5">
+                    <div className="flex flex-col gap-0.5">
+                      <span>{clientText(t, call.client_name, call.client_version)}</span>
+                      {call.session_id ? (
+                        <span className="text-faint" title={call.session_id}>
+                          {call.session_id.slice(0, 12)}…
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="border-b border-line/60 px-2 py-1.5">
                     {call.client_identity === 'unattributed'
                       ? t('connectors.calls_unattributed')
                       : call.client_identity}
@@ -286,7 +387,12 @@ export function ConnectorPage() {
   const { t } = useTranslation()
   const connectors = useAsync(() => api.connectors(), [])
   const discovery = useAsync(() => api.mcpDiscovery(), [])
+  const sessions = useAsync(() => api.mcpSessions(), [])
   const calls = useAsync(() => api.mcpCalls(), [])
+  const refreshMcp = () => {
+    sessions.refresh()
+    calls.refresh()
+  }
   const [transport, setTransport] = useState('stdio')
   const [verify, setVerify] = useState<ConnectorVerify | null>(null)
   const [checking, setChecking] = useState(false)
@@ -354,15 +460,27 @@ export function ConnectorPage() {
         </div>
       )}
 
+      {sessions.error ? (
+        <Panel><ErrorState error={sessions.error} onRetry={refreshMcp} /></Panel>
+      ) : sessions.loading && !sessions.data ? (
+        <Panel><div className="p-4 font-mono text-3xs text-faint">{t('connectors.loading')}</div></Panel>
+      ) : (
+        <McpSessionsPanel
+          state={sessions.data}
+          refreshing={sessions.refreshing}
+          onRefresh={refreshMcp}
+        />
+      )}
+
       {calls.error ? (
-        <Panel><ErrorState error={calls.error} onRetry={calls.refresh} /></Panel>
+        <Panel><ErrorState error={calls.error} onRetry={refreshMcp} /></Panel>
       ) : calls.loading && !calls.data ? (
         <Panel><div className="p-4 font-mono text-3xs text-faint">{t('connectors.loading')}</div></Panel>
       ) : (
         <McpCallsPanel
           state={calls.data}
           refreshing={calls.refreshing}
-          onRefresh={calls.refresh}
+          onRefresh={refreshMcp}
         />
       )}
 

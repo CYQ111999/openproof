@@ -47,6 +47,9 @@ EVENT_TYPES = frozenset({
     # MCP JSON-RPC tools/call facts. Distinct from local workflow tool runs so
     # the connector page never mistakes a local call for an MCP invocation.
     "MCP_TOOL_CALLED",
+    # MCP initialize handshake metadata (session id + self-declared client
+    # info only; never prompts or chat content).
+    "MCP_SESSION_STARTED",
     # Batch 4: mainline governance direction changes (EVENT_PROTOCOL.md §8).
     "DIRECTION_PROPOSAL",
     "DIRECTION_APPROVED",

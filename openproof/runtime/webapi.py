@@ -1081,6 +1081,7 @@ def connector_calls(root: Path, *, limit: int = 50) -> Dict[str, Any]:
             evidence_count = int(evidence_count or 0)
         except (TypeError, ValueError):
             evidence_count = 0
+        client_name = str(payload.get("client_name") or "unattributed")
         calls.append({
             "event_id": event.get("event_id"),
             "sequence": event.get("sequence", event.get("seq")),
@@ -1092,12 +1093,65 @@ def connector_calls(root: Path, *, limit: int = 50) -> Dict[str, Any]:
             "transport": str(payload.get("transport") or "unattributed"),
             "call_source": str(payload.get("call_source") or "unattributed"),
             "client_identity": str(payload.get("client_identity") or "unattributed"),
+            "session_id": str(payload.get("session_id") or ""),
+            "client_name": client_name or "unattributed",
+            "client_version": str(payload.get("client_version") or ""),
             "is_error": bool(payload.get("is_error")),
         })
     return {
         "schema": "openproof.connector-calls/1",
         "calls": calls,
         "total": len(calls),
+        "demo": False,
+    }
+
+
+def connector_sessions(root: Path, *, limit: int = 50) -> Dict[str, Any]:
+    """Recent MCP initialize sessions, read back from the canonical stream.
+
+    Only handshake metadata is exposed (session id, transport, self-declared
+    clientInfo name/version, start time) plus how many tools/call facts are
+    attributed to each session. No prompts or chat content exist to return.
+    """
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError) as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "limit must be an integer",
+                       "bad_request") from exc
+    limit = max(1, min(limit, 200))
+    # Same latest-N rule as connector_calls: read all, keep the tail, reverse.
+    matched = eventbus.query(root, event_type="mcp.session.started", limit=None)
+    recent = matched[-limit:]
+    counts: Dict[str, int] = {}
+    for event in eventbus.query(root, event_type="mcp.tool.called", limit=None):
+        payload = event.get("payload") or event.get("data") or {}
+        if not isinstance(payload, dict):
+            continue
+        sid = str(payload.get("session_id") or "")
+        if sid:
+            counts[sid] = counts.get(sid, 0) + 1
+    sessions: List[Dict[str, Any]] = []
+    for event in reversed(recent):
+        payload = event.get("payload") or event.get("data") or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        sid = str(payload.get("session_id") or "")
+        client_name = str(payload.get("client_name") or "unattributed")
+        sessions.append({
+            "event_id": event.get("event_id"),
+            "sequence": event.get("sequence", event.get("seq")),
+            "session_id": sid,
+            "transport": str(payload.get("transport") or "unattributed"),
+            "client_name": client_name or "unattributed",
+            "client_version": str(payload.get("client_version") or ""),
+            "started_at": str(payload.get("started_at") or
+                              event.get("timestamp") or event.get("ts") or ""),
+            "call_count": counts.get(sid, 0),
+        })
+    return {
+        "schema": "openproof.connector-sessions/1",
+        "sessions": sessions,
+        "total": len(sessions),
         "demo": False,
     }
 
@@ -1112,14 +1166,21 @@ def mcp_get(root: Path) -> Dict[str, Any]:
     return info
 
 
-def mcp_frame(root: Path, payload: Any) -> Dict[str, Any]:
-    """Handle one JSON-RPC frame over Streamable HTTP (POST /api/mcp)."""
+def mcp_frame(root: Path, payload: Any, *,
+              session_id: str = "") -> Tuple[Dict[str, Any], str]:
+    """Handle one JSON-RPC frame over Streamable HTTP (POST /api/mcp).
+
+    Returns ``(response, session_id)``. ``initialize`` allocates a real session
+    id for the ``Mcp-Session-Id`` response header; later frames only keep a
+    session when the supplied id matches an existing session fact.
+    """
     from . import mcpserver
 
-    response = mcpserver.dispatch(root, payload, transport="streamable_http")
-    if response is None:  # a notification has no response body
-        return {"jsonrpc": "2.0", "result": None}
-    return response
+    response, active = mcpserver.handle_http_session(
+        root, payload, transport="streamable_http", session_id=session_id)
+    if response is None or not response:
+        return {"jsonrpc": "2.0", "result": None}, active
+    return response, active
 
 
 def _plan_runs(root: Path) -> Dict[str, Any]:
@@ -1459,9 +1520,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
-        self._send(status, _json_bytes(payload), "application/json; charset=utf-8",
-                   {"Cache-Control": "no-store"})
+    def _send_json(self, payload: Any, status: int = HTTPStatus.OK,
+                   extra_headers: Optional[Dict[str, str]] = None) -> None:
+        headers = {"Cache-Control": "no-store"}
+        if extra_headers:
+            headers.update(extra_headers)
+        self._send(status, _json_bytes(payload),
+                   "application/json; charset=utf-8", headers)
 
     def _drain_body(self) -> None:
         """Consume an unread request body before we answer.
@@ -1821,6 +1886,12 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self._send_json(connector_calls(root, limit=limit))
             return
 
+        if path in ("/connector/sessions", "/connector/sessions/"):
+            self._guard_stream()
+            limit = _int_param(query, "limit", 50, 1, 200)
+            self._send_json(connector_sessions(root, limit=limit))
+            return
+
         if path in ("/connectors", "/connectors/"):
             from . import connector
 
@@ -2003,7 +2074,11 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     return
                 if route == "/mcp":
                     self._guard_mutation()
-                    self._send_json(mcp_frame(root, self._read_json()))
+                    incoming = (self.headers.get("Mcp-Session-Id") or "").strip()
+                    response, session_id = mcp_frame(
+                        root, self._read_json(), session_id=incoming)
+                    extra = {"Mcp-Session-Id": session_id} if session_id else None
+                    self._send_json(response, extra_headers=extra)
                     return
                 if route == "/collab/sessions":
                     self._guard_mutation()

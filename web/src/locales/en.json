@@ -682,7 +682,7 @@
     "loading": "Loading…",
     "refresh": "Re-verify",
     "calls_title": "Recent MCP calls",
-    "calls_note": "This page shows OpenProof tool calls and evidence. External AI chat transcripts are not stored here; transcripts need a separate privacy-boundary task.",
+    "calls_note": "This page shows MCP handshake metadata plus OpenProof tool calls and evidence. External AI chat transcripts are not stored here; transcripts need a separate privacy-boundary task.",
     "calls_refresh": "Refresh calls",
     "calls_refreshing": "Refreshing…",
     "calls_empty_title": "No MCP calls yet",
@@ -693,7 +693,19 @@
     "calls_col_verdict": "Verdict",
     "calls_col_task": "Task",
     "calls_col_evidence": "Evidence",
+    "calls_col_session": "Session / Client",
     "calls_col_source": "Source",
-    "calls_col_transport": "Transport"
+    "calls_col_transport": "Transport",
+    "client_unattributed": "Unattributed",
+    "sessions_title": "Recent MCP sessions",
+    "sessions_note": "Sessions come from real MCP initialize handshakes (HTTP uses Mcp-Session-Id; stdio follows the process lifetime). Client name and version are self-declared in clientInfo; missing identity shows as unattributed and no chat content is recorded.",
+    "sessions_refresh": "Refresh sessions",
+    "sessions_empty_title": "No MCP sessions yet",
+    "sessions_empty_hint": "A session appears here after a real MCP initialize handshake; later tools/call records are attributed to it.",
+    "sessions_col_session": "Session ID",
+    "sessions_col_client": "Client",
+    "sessions_col_transport": "Transport",
+    "sessions_col_started": "Started",
+    "sessions_col_calls": "Calls"
   }
 }

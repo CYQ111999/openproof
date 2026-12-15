@@ -1,7 +1,9 @@
 /**
  * Connector centre page check against the real served bundle + backend:
- *   - real MCP tools/call creates a readable, source-marked call record;
- *   - the page exposes that record and never claims to store AI chats;
+ *   - real MCP initialize with clientInfo allocates a session and attributes
+ *     later tools/call records; a call without the session header stays
+ *     unattributed;
+ *   - the page shows real MCP sessions, calls and never claims to store AI chats;
  *   - HTTP transport selection drives a real HTTP verify handshake;
  *   - invite generation uses the actual served port and yields a real download.
  *
@@ -38,6 +40,17 @@ async function api(path, method = 'GET', body) {
   return response.status === 204 ? null : response.json()
 }
 
+async function apiRaw(path, method = 'GET', body, headers = {}) {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+  })
+  if (!response.ok) throw new Error(`${method} ${path} -> ${response.status}`)
+  const json = response.status === 204 ? null : await response.json()
+  return { json, headers: response.headers }
+}
+
 const executablePath = process.env.OPENPROOF_CHROMIUM
   || 'D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe'
 const browser = await chromium.launch({
@@ -72,25 +85,54 @@ try {
   check('mcp discovery exposes scan tool', discovery.tools?.some?.((t) => t.name === 'openproof_scan'))
   check('mcp discovery demo=false', discovery.demo === false)
 
-  // 2) create a real subject and a real MCP tools/call before loading the page
+  // 2) create a real subject, a real MCP session and real tools/call records
   const subject = `${shots}/connector-subject`
   mkdirSync(subject, { recursive: true })
   writeFileSync(`${subject}/app.py`, "# TODO: verify me\nprint('hello')\n", 'utf-8')
-  const called = await api('/api/mcp', 'POST', {
-    jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: 'openproof_scan', arguments: { subject } },
+
+  const initialized = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { clientInfo: { name: 'WorkBuddy', version: 'e2e-2.0' } },
   })
-  const callResult = called?.result?.structuredContent
+  const sessionId = initialized.headers.get('mcp-session-id') || ''
+  check('initialize returns real session id', /^mcp-[0-9a-f]{24}$/.test(sessionId), sessionId)
+  await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', method: 'notifications/initialized', params: {},
+  }, { 'Mcp-Session-Id': sessionId })
+
+  const called = await apiRaw('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'openproof_scan', arguments: { subject } },
+  }, { 'Mcp-Session-Id': sessionId })
+  const callResult = called.json?.result?.structuredContent
   check('real mcp call has task id', Boolean(callResult?.task_id))
   check('real mcp call has evidence', Number(callResult?.evidence_ids?.length) >= 1)
 
-  const history = await api('/api/connector/calls?limit=10')
-  const record = history.calls?.find?.((c) => c.tool === 'openproof_scan')
-  check('call history reads real event', Boolean(record?.task_id), JSON.stringify(record ?? null))
-  check('call history marks source', record?.client_identity === 'unattributed', record?.client_identity)
-  check('call history marks transport', record?.transport === 'streamable_http', record?.transport)
+  // A second real call without the session header must stay unattributed.
+  await api('/api/mcp', 'POST', {
+    jsonrpc: '2.0', id: 3, method: 'tools/call',
+    params: { name: 'openproof_scan', arguments: { subject } },
+  })
 
-  // 3) page renders real connector card + call record, no fabricated transcript
+  const sessions = await api('/api/connector/sessions?limit=10')
+  const sessionRecord = sessions.sessions?.find((s) => s.session_id === sessionId)
+  check('session history reads real initialize', Boolean(sessionRecord), JSON.stringify(sessionRecord ?? null))
+  check('session carries self-declared client',
+    sessionRecord?.client_name === 'WorkBuddy' && sessionRecord?.client_version === 'e2e-2.0',
+    JSON.stringify(sessionRecord ?? null))
+  check('session counts attributed call', sessionRecord?.call_count === 1, sessionRecord?.call_count)
+
+  const history = await api('/api/connector/calls?limit=10')
+  const attributed = history.calls?.find?.((c) => c.task_id === callResult?.task_id)
+  check('call history attributes session', attributed?.session_id === sessionId, attributed?.session_id)
+  check('call history carries client info',
+    attributed?.client_name === 'WorkBuddy' && attributed?.client_version === 'e2e-2.0',
+    JSON.stringify(attributed ?? null))
+  const record = history.calls?.find?.((c) => c.tool === 'openproof_scan' && c.client_name === 'unattributed')
+  check('call without session header stays unattributed', Boolean(record?.task_id), JSON.stringify(record ?? null))
+  check('call history marks transport', attributed?.transport === 'streamable_http', attributed?.transport)
+
+  // 3) page renders real connector card, sessions and calls, no fabricated transcript
   await page.goto(`${base}/connectors`, { waitUntil: 'domcontentloaded' })
   await page.getByText('连接器中心').first().waitFor({ timeout: 10000 })
   const bodyText = await page.locator('body').innerText()
@@ -98,10 +140,17 @@ try {
   check('mcp tool shown on page', /openproof_scan/.test(bodyText))
   check('no demo badge', !/界面示例|界面预览|demo chip/i.test(bodyText))
   check('no fake transcript claim', !/对话记录已同步|transcript.*synced/i.test(bodyText))
+  await page.locator('#mcp-sessions').waitFor({ timeout: 10000 })
+  const sessionsText = await page.locator('#mcp-sessions').innerText()
+  check('page shows real session record', sessionsText.includes(sessionId.slice(0, 12)), sessionsText.slice(0, 240))
+  check('page shows session client and transport',
+    /WorkBuddy/.test(sessionsText) && /streamable_http/.test(sessionsText), sessionsText.slice(0, 240))
   await page.locator('#mcp-calls').waitFor({ timeout: 10000 })
   const callsText = await page.locator('#mcp-calls').innerText()
-  check('page shows real call record', callsText.includes(callResult?.task_id ?? '__none__'), callsText.slice(0, 200))
-  check('page marks call source', /未标注来源的工具调用|Unattributed tool call/.test(callsText), callsText.slice(0, 200))
+  check('page shows real call record', callsText.includes(callResult?.task_id ?? '__none__'), callsText.slice(0, 260))
+  check('page shows call session attribution',
+    callsText.includes(sessionId.slice(0, 12)) && /WorkBuddy/.test(callsText), callsText.slice(0, 260))
+  check('page marks unattributed tool call', /未标注来源的工具调用|Unattributed tool call/.test(callsText), callsText.slice(0, 260))
 
   // 3b) manual refresh re-reads the canonical call history; a newer call lands first
   const refreshButton = page.locator('#calls-refresh')

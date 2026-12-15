@@ -274,6 +274,7 @@ class _HttpSession:
     def __init__(self, base_url: str, *, timeout: float = 10.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.session_id = ""
 
     def _request(self, method: str, path: str,
                  payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -281,12 +282,17 @@ class _HttpSession:
         headers = {"Accept": "application/json"}
         if data is not None:
             headers["Content-Type"] = "application/json"
+        if self.session_id:
+            headers["Mcp-Session-Id"] = self.session_id
         request = urllib.request.Request(
             self.base_url + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 status = int(response.status)
                 raw = response.read()
+                announced = response.headers.get("Mcp-Session-Id")
+                if announced:
+                    self.session_id = str(announced)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise RuntimeError(f"{method} {path} failed: {exc}") from exc
         if status != 200:

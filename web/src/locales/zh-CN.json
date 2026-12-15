@@ -682,7 +682,7 @@
     "loading": "加载中…",
     "refresh": "重新验证",
     "calls_title": "最近 MCP 调用",
-    "calls_note": "本页显示 OpenProof 工具调用与证据，不存储外部 AI 聊天正文；如需 transcript 需另立隐私边界任务。",
+    "calls_note": "本页仅展示 MCP 握手元数据与 OpenProof 工具调用/证据，不存储外部 AI 聊天正文；如需 transcript 需另立隐私边界任务。",
     "calls_refresh": "刷新调用记录",
     "calls_refreshing": "刷新中…",
     "calls_empty_title": "暂无 MCP 调用记录",
@@ -693,7 +693,19 @@
     "calls_col_verdict": "裁决",
     "calls_col_task": "任务",
     "calls_col_evidence": "证据",
+    "calls_col_session": "会话 / 客户端",
     "calls_col_source": "来源",
-    "calls_col_transport": "传输"
+    "calls_col_transport": "传输",
+    "client_unattributed": "未标注来源",
+    "sessions_title": "最近 MCP 会话",
+    "sessions_note": "会话来自真实 MCP initialize 握手（HTTP 使用 Mcp-Session-Id，stdio 以进程生命周期为准）；客户端名称与版本由客户端在 clientInfo 中自报，缺失时显示未标注来源，不记录聊天正文。",
+    "sessions_refresh": "刷新会话",
+    "sessions_empty_title": "暂无 MCP 会话",
+    "sessions_empty_hint": "客户端完成真实 MCP initialize 握手后会出现在这里，后续 tools/call 按会话归属。",
+    "sessions_col_session": "会话 ID",
+    "sessions_col_client": "客户端",
+    "sessions_col_transport": "传输",
+    "sessions_col_started": "开始时间",
+    "sessions_col_calls": "调用次数"
   }
 }

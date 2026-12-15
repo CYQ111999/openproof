@@ -29,6 +29,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import secrets
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,8 +45,15 @@ from .taskstore import TaskError
 
 MCP_SERVER_SCHEMA = "openproof.mcp-server/1"
 TOOL_RESULT_SCHEMA = "openproof.mcp.tool-result/1"
+SESSION_EVENT = "mcp.session.started"
+UNATTRIBUTED = "unattributed"
 SERVER_NAME = "openproof-mcp"
 PROTOCOL_VERSION = adapter_mod.MCP_PROTOCOL_VERSION
+
+# Session ids are server-allocated; incoming headers are only honoured when they
+# match this shape *and* an actual session.started fact exists in the stream.
+_SESSION_ID_RE = re.compile(r"^mcp-[0-9a-f]{16,64}$")
+_CLIENT_FIELD_MAX = 80
 
 MCP_TOOL_SCAN = "openproof_scan"
 # capability id exposed by the built-in module; resolved through the registry
@@ -297,15 +306,74 @@ def _result(request_id: Any, value: Dict[str, Any]) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "result": value}
 
 
+# ---------------------------------------------------------------------------
+# MCP sessions (handshake metadata only -- never chat content)
+# ---------------------------------------------------------------------------
+
+
+def _clean_client_field(value: Any) -> str:
+    """Client-declared metadata is untrusted input; keep one short line."""
+    if not isinstance(value, str):
+        return ""
+    cleaned = "".join(ch for ch in value if ch.isprintable() and ch not in "\r\n")
+    return cleaned.strip()[:_CLIENT_FIELD_MAX]
+
+
+def _client_info(params: Mapping[str, Any]) -> Tuple[str, str]:
+    info = params.get("clientInfo")
+    if not isinstance(info, Mapping):
+        return UNATTRIBUTED, ""
+    name = _clean_client_field(info.get("name"))
+    version = _clean_client_field(info.get("version"))
+    return (name or UNATTRIBUTED), version
+
+
+def new_session_id() -> str:
+    return "mcp-" + secrets.token_hex(12)
+
+
+def _session_started_payload(root: Path, session_id: str) -> Optional[Dict[str, Any]]:
+    """Return the real started fact for a session id, or None when unknown."""
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id):
+        return None
+    for event in eventbus.query(root, event_type=SESSION_EVENT, limit=None):
+        payload = event.get("payload") or event.get("data") or {}
+        if isinstance(payload, dict) and \
+                str(payload.get("session_id") or "") == session_id:
+            return payload
+    return None
+
+
+def _record_session_started(root: Path, *, session_id: str, transport: str,
+                            params: Mapping[str, Any]) -> None:
+    """Record only handshake metadata: id, transport, self-declared client, time."""
+    name, version = _client_info(params)
+    payload = {
+        "session_id": session_id,
+        "transport": transport,
+        "client_name": name,
+        "client_version": version,
+        "started_at": utc_now_iso(),
+        "protocol_version": PROTOCOL_VERSION,
+    }
+    try:
+        eventbus.publish(root, SESSION_EVENT, agent_id="mcp", payload=payload)
+    except Exception as exc:  # noqa: BLE001 - logging must not fake a session
+        print(f"mcp: could not record session event: {exc}", file=sys.stderr)
+
+
 def _record_mcp_call(root: Path, tool: str, transport: str,
-                     response: Dict[str, Any]) -> None:
+                     response: Dict[str, Any], *, session_id: str = "",
+                     client_name: str = UNATTRIBUTED,
+                     client_version: str = "") -> None:
     """Append one real MCP tools/call fact to the canonical event stream.
 
     Only this function writes ``mcp.tool.called`` events, and it is called
     exclusively from the JSON-RPC ``tools/call`` branch. A local workflow tool
-    execution therefore never appears as an MCP call. The external client's
-    identity is not observable from our side, so it is deliberately recorded
-    as ``unattributed`` rather than claiming a WorkBuddy session.
+    execution therefore never appears as an MCP call. ``session_id`` and the
+    client fields come from a verified session.started fact (the MCP
+    ``clientInfo`` handshake is self-declared); when the handshake carried no
+    identity they stay ``unattributed`` rather than naming a WorkBuddy session.
     """
     result = response.get("result") if isinstance(response, dict) else None
     result = result if isinstance(result, dict) else {}
@@ -314,6 +382,7 @@ def _record_mcp_call(root: Path, tool: str, transport: str,
         structured = {}
     task_id = str(structured.get("task_id") or "")
     evidence_ids = structured.get("evidence_ids") or []
+    attributed = bool(session_id) and client_name != UNATTRIBUTED
     payload = {
         "tool": tool,
         "verdict": str(structured.get("verdict") or
@@ -322,7 +391,10 @@ def _record_mcp_call(root: Path, tool: str, transport: str,
         "evidence_count": len(evidence_ids) if isinstance(evidence_ids, list) else 0,
         "transport": transport,
         "call_source": "mcp_jsonrpc_tools_call",
-        "client_identity": "unattributed",
+        "client_identity": client_name if attributed else UNATTRIBUTED,
+        "session_id": session_id,
+        "client_name": client_name or UNATTRIBUTED,
+        "client_version": client_version or "",
         "is_error": bool(result.get("isError")),
     }
     try:
@@ -333,25 +405,33 @@ def _record_mcp_call(root: Path, tool: str, transport: str,
         print(f"mcp: could not record tools/call event: {exc}", file=sys.stderr)
 
 
-def dispatch(root: Path, frame: Any, *,
-             transport: str = "unattributed") -> Optional[Dict[str, Any]]:
-    """Handle one JSON-RPC frame. Returns ``None`` for notifications.
+def dispatch_with_meta(root: Path, frame: Any, *,
+                       transport: str = "unattributed",
+                       session_id: str = "") -> Tuple[Optional[Dict[str, Any]], str]:
+    """Handle one JSON-RPC frame and return ``(response, session_id)``.
 
-    ``transport`` is provenance only: stdio and HTTP servers pass their real
-    transport, while direct in-process callers remain explicitly unattributed.
+    ``initialize`` allocates a real session id and records only handshake
+    metadata (``mcp.session.started``). Other frames carry a session id only
+    when the caller supplied one that matches an existing session fact; a
+    missing or unknown header stays unattributed. The second element is the
+    session id the transport should surface (e.g. ``Mcp-Session-Id``).
     """
     root = Path(root)
     if not isinstance(frame, dict) or frame.get("jsonrpc") != "2.0":
-        return _error(None, _JSONRPC_INVALID_REQUEST, "jsonrpc must be '2.0'")
+        return _error(None, _JSONRPC_INVALID_REQUEST, "jsonrpc must be '2.0'"), ""
     method = frame.get("method")
     request_id = frame.get("id")
     if not isinstance(method, str) or not method:
-        return _error(request_id, _JSONRPC_INVALID_REQUEST, "method is required")
+        return _error(request_id, _JSONRPC_INVALID_REQUEST, "method is required"), ""
     params = frame.get("params") or {}
     if not isinstance(params, dict):
-        return _error(request_id, _JSONRPC_INVALID_PARAMS, "params must be an object")
+        return _error(request_id, _JSONRPC_INVALID_PARAMS,
+                      "params must be an object"), ""
 
     if method == "initialize":
+        new_id = new_session_id()
+        _record_session_started(root, session_id=new_id, transport=transport,
+                                params=params)
         return _result(request_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
@@ -360,18 +440,20 @@ def dispatch(root: Path, frame: Any, *,
                 "Call tools/list to discover OpenProof's real verification "
                 "tools, then tools/call with a local subject directory."
             ),
-        })
+        }), new_id
+
+    active = session_id if _session_started_payload(root, session_id) is not None else ""
     if method == "notifications/initialized":
-        return None
+        return None, active
     if method == "ping":
-        return _result(request_id, {})
+        return _result(request_id, {}), active
     if method == "tools/list":
-        return _result(request_id, {"tools": tool_definitions(root)})
+        return _result(request_id, {"tools": tool_definitions(root)}), active
     if method == "tools/call":
         name = params.get("name")
         if not isinstance(name, str) or not name:
             return _error(request_id, _JSONRPC_INVALID_PARAMS,
-                          "tools/call requires a tool name")
+                          "tools/call requires a tool name"), active
         response: Dict[str, Any]
         try:
             outcome = invoke_tool(root, name, params.get("arguments") or {})
@@ -396,17 +478,45 @@ def dispatch(root: Path, frame: Any, *,
                 "structuredContent": outcome["structured"],
                 "isError": bool(outcome["is_error"]),
             })
-        _record_mcp_call(root, name, transport, response)
-        return response
+        meta = _session_started_payload(root, active) if active else None
+        client_name = str(meta.get("client_name") or UNATTRIBUTED) if meta else UNATTRIBUTED
+        client_version = str(meta.get("client_version") or "") if meta else ""
+        _record_mcp_call(root, name, transport, response, session_id=active,
+                         client_name=client_name, client_version=client_version)
+        return response, active
     return _error(request_id, _JSONRPC_METHOD_NOT_FOUND,
-                  f"method not found: {method}")
+                  f"method not found: {method}"), active
+
+
+def dispatch(root: Path, frame: Any, *,
+             transport: str = "unattributed",
+             session_id: str = "") -> Optional[Dict[str, Any]]:
+    """Handle one JSON-RPC frame. Returns ``None`` for notifications.
+
+    ``transport`` is provenance only: stdio and HTTP servers pass their real
+    transport, while direct in-process callers remain explicitly unattributed.
+    """
+    response, _ = dispatch_with_meta(root, frame, transport=transport,
+                                     session_id=session_id)
+    return response
 
 
 def handle_http(root: Path, frame: Any, *,
-                transport: str = "streamable_http") -> Dict[str, Any]:
+                transport: str = "streamable_http",
+                session_id: str = "") -> Dict[str, Any]:
     """Streamable-HTTP variant: always a JSON object (notifications -> {})."""
-    response = dispatch(root, frame, transport=transport)
+    response, _ = dispatch_with_meta(root, frame, transport=transport,
+                                     session_id=session_id)
     return response if response is not None else {}
+
+
+def handle_http_session(root: Path, frame: Any, *,
+                        transport: str = "streamable_http",
+                        session_id: str = "") -> Tuple[Dict[str, Any], str]:
+    """HTTP variant that also returns the session id for ``Mcp-Session-Id``."""
+    response, active = dispatch_with_meta(root, frame, transport=transport,
+                                          session_id=session_id)
+    return (response if response is not None else {}), active
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +535,7 @@ def serve_stdio(root: Path, stdin: Any = None, stdout: Any = None,
     reader = stdin if stdin is not None else sys.stdin
     writer = stdout if stdout is not None else sys.stdout
     served = 0
+    active_session = ""
     for line in reader:
         line = line.strip()
         if not line:
@@ -434,7 +545,10 @@ def serve_stdio(root: Path, stdin: Any = None, stdout: Any = None,
         except ValueError:
             response = _error(None, _JSONRPC_INVALID_REQUEST, "invalid JSON")
         else:
-            response = dispatch(root, frame, transport=transport)
+            # One stdio process is one MCP session: the id allocated by its
+            # initialize frame stays associated with every later tools/call.
+            response, active_session = dispatch_with_meta(
+                root, frame, transport=transport, session_id=active_session)
         if response is not None:
             writer.write(json.dumps(response, ensure_ascii=False) + "\n")
             writer.flush()

@@ -17,6 +17,7 @@ import type {
   ConnectorsResponse,
   McpCallsResponse,
   McpDiscovery,
+  McpSessionsResponse,
   Constellation,
   DirectionChangeResponse,
   GovernanceTimeline,
@@ -186,4 +187,6 @@ export const api = {
   connectorVerify: (body: unknown = {}) =>
     mutate<ConnectorVerify>('/connectors/verify', 'POST', body),
   mcpCalls: (limit = 50) => request<McpCallsResponse>(`/connector/calls?limit=${limit}`),
+  mcpSessions: (limit = 50) =>
+    request<McpSessionsResponse>(`/connector/sessions?limit=${limit}`),
 }

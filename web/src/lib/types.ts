@@ -673,12 +673,33 @@ export interface McpCallRecord {
   transport: string
   call_source: string
   client_identity: string
+  session_id: string
+  client_name: string
+  client_version: string
   is_error: boolean
 }
 
 export interface McpCallsResponse {
   schema: string
   calls: McpCallRecord[]
+  total: number
+  demo: false
+}
+
+export interface McpSessionRecord {
+  event_id: string | null
+  sequence: number | null
+  session_id: string
+  transport: string
+  client_name: string
+  client_version: string
+  started_at: string
+  call_count: number
+}
+
+export interface McpSessionsResponse {
+  schema: string
+  sessions: McpSessionRecord[]
   total: number
   demo: false
 }

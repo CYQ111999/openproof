@@ -85,6 +85,21 @@ def _get(server, path):
     return response.status, json.loads(raw) if raw else None
 
 
+def _post_ex(server, path, payload, headers=None):
+    """POST JSON with extra headers; returns (status, payload, response headers)."""
+    host, port = server.server_address[:2]
+    body = json.dumps(payload)
+    merged = {"Content-Type": "application/json", "Host": f"{host}:{port}"}
+    merged.update(headers or {})
+    conn = http.client.HTTPConnection(host, port, timeout=30)
+    conn.request("POST", path, body=body, headers=merged)
+    response = conn.getresponse()
+    raw = response.read()
+    response_headers = {key.lower(): value for key, value in response.getheaders()}
+    conn.close()
+    return response.status, (json.loads(raw) if raw else None), response_headers
+
+
 # ---------------------------------------------------------------------------
 # ConnectorSpec contract + builtin sample
 # ---------------------------------------------------------------------------
@@ -461,6 +476,261 @@ def test_http_mcp_post_three_frames_and_real_evidence(server, subject):
     assert structured["verdict"] in ("PASS", "WARNING", "FAIL", "SKIPPED")
     directory = find_task_directory(structured["task_id"], server.root)
     assert EvidenceStore(directory).verify_all()
+
+
+# ---------------------------------------------------------------------------
+# MCP sessions: initialize clientInfo + Mcp-Session-Id association
+# ---------------------------------------------------------------------------
+
+def test_http_initialize_client_info_attributes_session_calls(server, subject):
+    status, init, headers = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"clientInfo": {"name": "WorkBuddy", "version": "2.4.1"}},
+    })
+    assert status == 200
+    assert init["result"]["protocolVersion"] == mcpserver.PROTOCOL_VERSION
+    session_id = headers.get("mcp-session-id")
+    assert session_id and session_id.startswith("mcp-")
+
+    status, _noted, _ = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+        {"Mcp-Session-Id": session_id})
+    assert status == 200
+
+    status, called, _ = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                   "arguments": {"subject": str(subject)}}},
+        {"Mcp-Session-Id": session_id})
+    assert status == 200
+    assert called["result"]["isError"] is False
+
+    status, payload = _get(server, "/api/connector/sessions?limit=10")
+    assert status == 200
+    assert payload["demo"] is False
+    session = next(s for s in payload["sessions"] if s["session_id"] == session_id)
+    assert session["client_name"] == "WorkBuddy"
+    assert session["client_version"] == "2.4.1"
+    assert session["transport"] == "streamable_http"
+    assert session["started_at"]
+    assert session["call_count"] == 1
+
+    status, history = _get(server, "/api/connector/calls?limit=5")
+    assert status == 200
+    record = history["calls"][0]
+    assert record["session_id"] == session_id
+    assert record["client_name"] == "WorkBuddy"
+    assert record["client_version"] == "2.4.1"
+    assert record["task_id"] == called["result"]["structuredContent"]["task_id"]
+
+
+def test_http_mcp_without_client_info_stays_unattributed(server, subject):
+    status, _init, headers = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert status == 200
+    session_id = headers.get("mcp-session-id")
+    assert session_id
+
+    status, called, _ = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                   "arguments": {"subject": str(subject)}}},
+        {"Mcp-Session-Id": session_id})
+    assert status == 200
+    assert called["result"]["isError"] is False
+
+    status, sessions = _get(server, "/api/connector/sessions")
+    assert status == 200
+    session = sessions["sessions"][0]
+    assert session["session_id"] == session_id
+    assert session["client_name"] == "unattributed"
+    assert session["client_version"] == ""
+    assert session["call_count"] == 1
+
+    status, history = _get(server, "/api/connector/calls")
+    record = history["calls"][0]
+    assert record["session_id"] == session_id
+    assert record["client_name"] == "unattributed"
+    assert record["client_identity"] == "unattributed"
+    assert "WorkBuddy" not in json.dumps(sessions) + json.dumps(history)
+
+
+def test_http_sessions_do_not_cross_and_missing_header_not_faked(server, subject):
+    def initialize(name):
+        status, _body, headers = _post_ex(server, "/api/mcp", {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"clientInfo": {"name": name, "version": "1"}},
+        })
+        assert status == 200
+        return headers["mcp-session-id"]
+
+    sid_a = initialize("AlphaClient")
+    sid_b = initialize("BetaClient")
+    assert sid_a != sid_b
+
+    def call(headers=None):
+        status, body, _ = _post_ex(server, "/api/mcp", {
+            "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+            "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                       "arguments": {"subject": str(subject)}}}, headers)
+        assert status == 200
+        assert body["result"]["isError"] is False
+
+    call({"Mcp-Session-Id": sid_a})
+    call({"Mcp-Session-Id": sid_a})
+    call({"Mcp-Session-Id": sid_b})
+    call()
+    forged = "mcp-" + "0" * 24
+    call({"Mcp-Session-Id": forged})
+
+    status, sessions = _get(server, "/api/connector/sessions?limit=20")
+    assert status == 200
+    by_id = {s["session_id"]: s for s in sessions["sessions"]}
+    assert by_id[sid_a]["call_count"] == 2
+    assert by_id[sid_b]["call_count"] == 1
+    assert forged not in by_id
+
+    status, history = _get(server, "/api/connector/calls?limit=10")
+    assert len(history["calls"]) == 5
+    assert history["calls"][0]["session_id"] == ""  # forged header not accepted
+    assert history["calls"][0]["client_name"] == "unattributed"
+    assert history["calls"][1]["session_id"] == ""  # missing header not faked
+    assert history["calls"][1]["client_name"] == "unattributed"
+    assert history["calls"][2]["session_id"] == sid_b
+    assert history["calls"][2]["client_name"] == "BetaClient"
+    assert history["calls"][3]["session_id"] == sid_a
+    assert history["calls"][3]["client_name"] == "AlphaClient"
+    assert history["calls"][4]["session_id"] == sid_a
+
+
+def test_connector_sessions_latest_first_and_limit(server):
+    from openproof.runtime import events as eventbus
+
+    for index in (1, 2, 3):
+        eventbus.publish(server.root, "mcp.session.started", agent_id="mcp", payload={
+            "session_id": f"mcp-{index:024x}",
+            "transport": "streamable_http",
+            "client_name": f"client-{index}",
+            "client_version": "1",
+            "started_at": f"2026-12-15T00:0{index}:00+00:00",
+            "protocol_version": mcpserver.PROTOCOL_VERSION,
+        })
+
+    status, payload = _get(server, "/api/connector/sessions?limit=2")
+    assert status == 200
+    assert [s["session_id"] for s in payload["sessions"]] == [
+        f"mcp-{3:024x}", f"mcp-{2:024x}"]
+    assert payload["total"] == 2
+    assert payload["demo"] is False
+
+    status, one = _get(server, "/api/connector/sessions?limit=1")
+    assert [s["session_id"] for s in one["sessions"]] == [f"mcp-{3:024x}"]
+
+    status, all_three = _get(server, "/api/connector/sessions?limit=10")
+    assert [s["session_id"] for s in all_three["sessions"]] == [
+        f"mcp-{3:024x}", f"mcp-{2:024x}", f"mcp-{1:024x}"]
+
+
+def test_connector_sessions_empty_and_legacy_call_compat(server):
+    status, sessions = _get(server, "/api/connector/sessions")
+    assert status == 200
+    assert sessions["sessions"] == []
+    assert sessions["total"] == 0
+    assert sessions["demo"] is False
+
+    from openproof.runtime import events as eventbus
+
+    # Old mcp.tool.called events without session/client fields stay readable.
+    eventbus.publish(server.root, "mcp.tool.called", agent_id="mcp", payload={
+        "tool": mcpserver.MCP_TOOL_SCAN, "verdict": "SKIPPED", "task_id": "",
+        "evidence_count": 0, "transport": "stdio",
+        "call_source": "mcp_jsonrpc_tools_call",
+        "client_identity": "unattributed", "is_error": False,
+    })
+    status, history = _get(server, "/api/connector/calls")
+    assert status == 200
+    record = history["calls"][0]
+    assert record["session_id"] == ""
+    assert record["client_name"] == "unattributed"
+    assert record["client_version"] == ""
+    assert record["client_identity"] == "unattributed"
+
+
+def test_stdio_session_attribution_in_single_process(home, subject):
+    from openproof.runtime import adapter
+    from openproof.runtime import events as eventbus
+
+    session = adapter._StdioSession(mcpserver.stdio_invocation(home))
+    try:
+        session.rpc("initialize", {
+            "protocolVersion": mcpserver.PROTOCOL_VERSION,
+            "capabilities": {},
+            "clientInfo": {"name": "StdioPeer", "version": "3.0"},
+        })
+        session.notify("notifications/initialized", {})
+        called = session.rpc("tools/call", {
+            "name": mcpserver.MCP_TOOL_SCAN,
+            "arguments": {"subject": str(subject)},
+        })
+        assert called.get("structuredContent", {}).get("task_id")
+    finally:
+        session.close()
+
+    started = eventbus.query(home, event_type="mcp.session.started", limit=None)
+    assert len(started) == 1
+    session_payload = started[0]["payload"]
+    assert session_payload["transport"] == "stdio"
+    assert session_payload["client_name"] == "StdioPeer"
+    assert session_payload["client_version"] == "3.0"
+    calls = eventbus.query(home, event_type="mcp.tool.called", limit=None)
+    assert len(calls) == 1
+    call_payload = calls[0]["payload"]
+    assert call_payload["session_id"] == session_payload["session_id"]
+    assert call_payload["client_name"] == "StdioPeer"
+    assert call_payload["client_version"] == "3.0"
+    assert call_payload["transport"] == "stdio"
+
+
+def test_mcp_session_never_stores_chat_content(server, subject):
+    from openproof.runtime import events as eventbus
+
+    secret = "SECRET-CHAT-BODY-DO-NOT-STORE"
+    status, _init, headers = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "clientInfo": {"name": "ChattyClient", "version": "1.0"},
+            "prompt": secret,
+            "messages": [{"role": "user", "content": secret}],
+            "conversation": secret,
+        },
+    })
+    assert status == 200
+    session_id = headers["mcp-session-id"]
+
+    status, called, _ = _post_ex(server, "/api/mcp", {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": mcpserver.MCP_TOOL_SCAN,
+                   "arguments": {"subject": str(subject)},
+                   "prompt": secret, "conversation": secret}},
+        {"Mcp-Session-Id": session_id})
+    assert status == 200
+    assert called["result"]["isError"] is False
+
+    status, sessions = _get(server, "/api/connector/sessions")
+    assert status == 200
+    status, history = _get(server, "/api/connector/calls")
+    assert status == 200
+    stream_text = eventbus.stream_path(server.root).read_text(encoding="utf-8")
+    assert secret not in stream_text
+    assert secret not in json.dumps(sessions)
+    assert secret not in json.dumps(history)
+
+    started = eventbus.query(server.root, event_type="mcp.session.started", limit=None)
+    assert started[0]["payload"]["session_id"] == session_id
+    assert set(started[0]["payload"]) == {
+        "session_id", "transport", "client_name", "client_version",
+        "started_at", "protocol_version",
+    }
 
 
 # ---------------------------------------------------------------------------
