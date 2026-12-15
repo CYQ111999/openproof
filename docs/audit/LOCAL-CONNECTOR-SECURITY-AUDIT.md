@@ -20,7 +20,7 @@
 | 恶意 Host | `curl -X POST /api/connectors/invite -H "Host: evil.example"` | HTTP 403；`_guard_mutation` 同时校验 Host / Origin / Sec-Fetch-Site / Content-Type。 |
 | 伪造 `Mcp-Session-Id` | `curl -H "Mcp-Session-Id: mcp-ffffffffffffffffffffffff" ... tools/call` + 回读调用表 | 调用可执行，但最新记录 `session_id=''`、`client=unattributed`；伪造头只影响归属声明，不会变成真实会话。 |
 | 路径穿越 | `tools/call openproof_task_get {"task_id":"../../etc/passwd"}` | `isError=true`，`error: task_id is not a valid task identifier`；未读取任意文件。 |
-| 非法 session_id | `GET /api/connector/calls?session_id=not-a-session` | HTTP 400；会话 ID 正则 `^mcp-[0-9a-f]{24}$` 同时用于查询校验。 |
+| 非法 session_id | `GET /api/connector/calls?session_id=not-a-session` | HTTP 400；会话 ID 正则 `^mcp-[0-9a-f]{16,64}$` 同时用于查询校验。 |
 | 超大 limit | `GET /api/connector/calls?limit=99999` | 返回 19 条（当前真实调用总数），代码 `max(1, min(limit, 200))`；单次读取有上限。 |
 | 连接包来源约束 | `test_connector_invite_endpoint_uses_actual_request_port` | 客户端 host/port 与服务端地址不符返回 400 `host_mismatch` / `port_mismatch`。 |
 | 模板不冒充连接 | `test_portable_placeholders_are_never_reported_as_connected` | verify 见 `${...}` 返回 `connected=false`，reason 指向占位符；Web verify 对模板 host 返回 400。 |
