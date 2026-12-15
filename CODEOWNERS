@@ -1,0 +1,24 @@
+# OpenProof code ownership
+# Contribution rules: docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md
+# Kernel modules are maintainer-only; external PRs touching them are rejected.
+# Syntax reference: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @CYQ111999
+
+# Protected kernel (external changes not accepted)
+/openproof/runtime/contract.py @CYQ111999
+/openproof/runtime/planner.py @CYQ111999
+/openproof/runtime/goalrun.py @CYQ111999
+/openproof/runtime/governance.py @CYQ111999
+/openproof/runtime/verdict.py @CYQ111999
+/openproof/runtime/evidence.py @CYQ111999
+/openproof/runtime/taskstore.py @CYQ111999
+/openproof/runtime/workflow.py @CYQ111999
+/openproof/runtime/registry.py @CYQ111999
+/openproof/runtime/mcp.py @CYQ111999
+/openproof/runtime/adapters.py @CYQ111999
+/openproof/runtime/events.py @CYQ111999
+
+# CI and contribution policy
+/.github/workflows/ @CYQ111999
+/docs/PUBLIC-CONTRIBUTION-GOVERNANCE.md @CYQ111999
