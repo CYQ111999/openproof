@@ -1,0 +1,9 @@
+# Default: let Git detect text and normalize line endings in the repository.
+* text=auto
+
+# License snapshots are hashed byte-for-byte in openproof/data/third_party.json.
+# Force LF on checkin and checkout so a Windows clone does not turn them into
+# CRLF and break `openproof doctor` with a false E-35 "license text changed".
+# Specific rules must come AFTER the generic rule to override it.
+openproof/data/licenses/*.txt text eol=lf
+openproof/data/third_party.json text eol=lf
