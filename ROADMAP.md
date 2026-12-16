@@ -47,9 +47,12 @@
       de-duplicated, severities mapped honestly, default path privacy, clean
       scans emit `results: []`). Handing the local file to GitHub code scanning
       is left to the user's workflow (the action writes local files only).
-- [ ] **Baseline / history.** Store a signed JSON baseline so a second scan
-      shows *new* findings vs. the previous run — the strongest answer to
-      "did the AI introduce a new risk?".
+- [x] **Baseline / history.** `openproof scan --baseline PATH` writes a
+      checksum-sealed local JSON snapshot of real findings; `--since-baseline
+      PATH` verifies it and lets only genuinely new finding IDs reach the gate
+      (known ones stay as `status: known` in report metrics). Default path
+      privacy applies; tampering fails closed with exit `5`. All six CI checks
+      passed on `a2992fc` (runs 49766540185 / 49766540068).
 - [ ] **Pull Request mode.** `openproof scan --base main` already exists; add
       a `--since <sha>` and a compact PR comment renderer.
 
@@ -60,6 +63,25 @@
 7. More languages: Rust (clippy), Java (spotbugs), Ruby (brakeman).
 8. Multi-project batch scanning via a config file.
 9. sarif-trend dashboard (local HTML) for quality over time.
+
+## Deferred — presentation & storytelling (after the feature set is stable)
+
+> Parked on purpose. Do not start until v0.2.0 features (baseline, PR mode,
+> agent verification hook) are implemented and validated. Rationale: screenshots
+> and UI wiring churn if the underlying modules are still moving.
+
+- [ ] **Web UI that shows what each module actually does.** The current web
+      interface does not make each module's job visible (git diff, secrets,
+      static analysis, dependency audit, safe test, risk engine, external
+      tools, baseline, SARIF). Target: a module map plus a per-run view that
+      ties each finding to the module/step that produced it, read-only from
+      local reports, no upload. Depends on the module set being stable.
+- [ ] **Repo showcase docs that show what the platform looks like.** README
+      and public docs lack real screenshots and an end-to-end walkthrough.
+      Target: real captured screenshots, a module architecture diagram, a
+      sample JSON/SARIF report excerpt, and a short demo — all generated from
+      a real scan. Deferred until the UI above is settled so captures stay
+      current.
 
 ## Explicit non-goals for MVP
 
@@ -117,8 +139,11 @@
       真实发现生成本地 SARIF 2.1.0 JSON（规则去重、严重度如实映射、默认
       路径隐私、干净扫描输出 `results: []`）。把本地文件交给 GitHub code scanning
       由用户自己的 workflow 完成（action 只写本地文件）。
-- [ ] **Baseline / 历史。** 存储签名的 JSON baseline，让第二次扫描显示相对
-      上次运行的*新增*发现——这是回答"AI 是否引入了新风险？"最有力的答案。
+- [x] **Baseline / 历史。** `openproof scan --baseline PATH` 把真实发现写入
+      带校验和的本地 JSON 快照；`--since-baseline PATH` 校验后只让真正新增的
+      发现 ID 进入门禁（已知项以 `status: known` 留在报告 metrics）。默认路径
+      隐私生效；篡改以退出 `5` 安全失败。`a2992fc` 的六项 CI 检查全绿
+      （run 49766540185 / 49766540068）。
 - [ ] **Pull Request 模式。** `openproof scan --base main` 已存在；增加
       `--since <sha>` 和紧凑的 PR 评论渲染器。
 
@@ -129,6 +154,19 @@
 7. 更多语言：Rust（clippy）、Java（spotbugs）、Ruby（brakeman）。
 8. 通过配置文件实现多项目批量扫描。
 9. sarif-trend 仪表盘（本地 HTML），展示质量随时间的变化。
+
+## 延后 —— 展示与传播（待功能集稳定后）
+
+> 刻意搁置。等 v0.2.0 各项（baseline、PR 模式、agent 验证钩子）实现并验证后再启动。
+> 理由：底层模块仍在变动时，截图与界面接线会反复返工。
+
+- [ ] **能直观看到每个模块作用的网页界面。** 现有网页界面无法直观呈现各模块
+      （git diff、密钥检测、静态分析、依赖审计、安全测试、风险引擎、外部工具、
+      baseline、SARIF）分别做了什么。目标：模块地图 + 单次运行视图，把每条发现
+      关联到产出它的模块/步骤；只读本地报告，不上传。依赖模块集先稳定。
+- [ ] **能展示平台真实样貌的仓库宣传文档。** README 与公开文档缺少真实截图和
+      端到端演示。目标：真实截取的界面图、模块架构图、样例 JSON/SARIF 报告片段、
+      简短 demo——全部来自真实扫描。等上面的界面定型后再做，避免截图过时。
 
 ## MVP 明确不做的事
 
