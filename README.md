@@ -66,6 +66,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
 12. [Git Diff](#12-git-diff)
 13. [Baseline](#13-baseline)
     - [13.1 PR mode (`--since` / `--format pr-comment`)](#131-pr-mode---since----format-pr-comment)
+    - [13.2 Agent verification hook (`install-hook` / `hook`)](#132-agent-verification-hook-install-hook--hook)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -592,6 +593,35 @@ reviewdog/reviewdog (MIT); no upstream source was copied. See the
 [adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §14 and the
 [PR mode guide](docs/user-guide/en/16-pr-mode.md).
 
+#### 13.2 Agent verification hook (`install-hook` / `hook`)
+
+`openproof install-hook` is an **explicit, one-time opt-in**. It writes a small
+managed `pre-commit` script into the repository's git hooks directory; a scan
+never touches `.git`. It never overwrites an existing hook, and
+`openproof install-hook --uninstall` removes only the file carrying OpenProof's
+markers. Repeating install is a no-op.
+
+At commit time the script calls `openproof hook`, which delegates to the exact
+`openproof scan . --since HEAD --format pr-comment --no-report` path used by PR
+mode. Changed-file discovery, the sub-directory rebase fix, redaction and exit
+codes are therefore the same code, not a second implementation. A finding at or
+above `--fail-on` (`critical` by default) exits non-zero and git rejects the
+commit; a clean change exits `0`. On an initial commit (no `HEAD`) the whole
+tree is scanned, since every tracked file is new.
+
+```bash
+cd your-project
+openproof install-hook                 # opt in; refuses to clobber your hook
+openproof install-hook --fail-on high  # optional stricter threshold
+openproof install-hook --uninstall     # reversible, removes only our marker
+```
+
+The hook writes no report files, sends nothing anywhere, and prints only the
+same redacted PR-style comment as §13.1. Design idea borrowed from
+pre-commit/pre-commit (MIT); no upstream source was copied — see the
+[adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §15 and the
+[hook guide](docs/user-guide/en/17-agent-hook.md).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -860,6 +890,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
 12. [Git Diff](#12-git-diff)
 13. [Baseline](#13-baseline)
     - [13.1 PR 模式（`--since` / `--format pr-comment`）](#131-pr-模式since--format-pr-comment)
+    - [13.2 Agent 验证钩子（`install-hook` / `hook`）](#132-agent-验证钩子install-hook--hook)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1339,6 +1370,30 @@ Gate: **BLOCK** (exit 1) — 1 finding(s) at or above CRITICAL.
 该结构借鉴 reviewdog/reviewdog（MIT）的 diff → comment → fail-level 思想；未复制
 上游源码。见[采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §14
 和[PR 模式指南](docs/user-guide/zh/16-pr-mode.md)。
+
+#### 13.2 Agent 验证钩子（`install-hook` / `hook`）
+
+`openproof install-hook` 是**显式的一次性启用**。它只在仓库的 git hooks 目录写入
+一个受管理的 `pre-commit` 小脚本；扫描本身从不触碰 `.git`。已有钩子绝不会被覆盖，
+`openproof install-hook --uninstall` 只删除带 OpenProof 标记的文件。重复安装是空操作。
+
+提交时脚本调用 `openproof hook`，后者直接复用 PR 模式的
+`openproof scan . --since HEAD --format pr-comment --no-report` 路径。变更文件发现、
+子目录 rebase 修复、脱敏和退出码都是同一份代码，不是第二套实现。命中达到
+`--fail-on`（默认 `critical`）的发现时非零退出，git 拒绝提交；干净改动退出 `0`。
+首次提交没有 `HEAD` 时扫描整棵工作树——所有受版本控制的文件都是新文件。
+
+```bash
+cd your-project
+openproof install-hook                 # 显式启用；不覆盖已有钩子
+openproof install-hook --fail-on high  # 可选：更严格阈值
+openproof install-hook --uninstall     # 可逆：只删除带我们标记的文件
+```
+
+钩子不写报告文件、不上传任何内容，只输出与 §13.1 相同的脱敏 PR 风格评论。
+设计思想借鉴 pre-commit/pre-commit（MIT），未复制上游源码——见
+[采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §15 与
+[钩子指南](docs/user-guide/zh/17-agent-hook.md)。
 
 ### 14. CI/CD 集成
 

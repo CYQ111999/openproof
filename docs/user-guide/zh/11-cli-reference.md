@@ -124,4 +124,24 @@ print(decision.code, decision.reason)
 `write_reports` 会就地对你传入的对象做脱敏（历史行为）。
 `evaluate` 从不修改结果，也不会向 JSON schema 添加任何内容。
 
+## 11.9 Agent 验证钩子命令（`install-hook` / `hook`）
+
+```text
+openproof install-hook [--repo DIR] [--uninstall] [--fail-on LEVEL]
+openproof hook [--repo DIR] [--fail-on LEVEL]
+```
+
+| 选项 | 值 / 默认 | 含义 |
+|---|---|---|
+| `--repo` | `.` | git 工作树所在目录。两条命令都必须显式调用；扫描不会触发它们。 |
+| `--uninstall` | 关闭（仅 `install-hook`） | 仅在钩子含 OpenProof 标记时删除。删除外来钩子会被拒绝，退出 `2`。 |
+| `--fail-on` | `critical` | 钩子拦截提交的严重度阈值；`none` 关闭发现门禁。 |
+
+`install-hook` 只在 `<git hooks dir>/pre-commit` 不存在时写入。幂等：重复安装只提示
+"already installed"，不写文件。它从不执行 add/commit/push。`hook` 是供 git 调用的入口：
+直接复用 `scan . --since HEAD --format pr-comment --no-report`（仓库尚无 `HEAD` 时扫描
+整棵树），因此发现、脱敏和退出码与 PR 模式完全一致。命中阈值退出 `1`，git 拒绝提交；
+干净改动退出 `0`；仓库状态错误退出 `2`。钩子不写报告文件、不上传。见
+[17-agent-hook.md](17-agent-hook.md)。
+
 下一步：[CI/CD 集成](12-ci-cd.md)。

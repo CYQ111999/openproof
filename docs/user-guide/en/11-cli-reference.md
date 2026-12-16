@@ -127,7 +127,30 @@ print(decision.code, decision.reason)
 
 Next: [CI/CD integration](12-ci-cd.md).
 
-## 11.9 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
+## 11.9 Agent verification hook (`install-hook`, `hook`)
+
+```text
+openproof install-hook [--repo DIR] [--uninstall] [--fail-on LEVEL]
+openproof hook [--repo DIR] [--fail-on LEVEL]
+```
+
+| Option | Values / default | Effect |
+|---|---|---|
+| `--repo` | `.` | Directory containing the git work tree. Both commands are explicit; neither is triggered by a scan. |
+| `--uninstall` | off (`install-hook` only) | Remove the hook only if it contains OpenProof's markers. Removing a foreign hook is refused with exit `2`. |
+| `--fail-on` | `critical` | Severity at or above which the hook blocks a commit. `none` disables the findings gate; `low`/`medium`/`high`/`critical` set a stricter or looser threshold. |
+
+`install-hook` writes `<git hooks dir>/pre-commit` only when no file exists
+there. It is idempotent: a second install reports "already installed" and
+writes nothing. It never stages, commits or pushes anything. `hook` is the
+git-called entry point: it delegates to `scan . --since HEAD --format
+pr-comment --no-report` (or a full-tree scan when the repo has no `HEAD` yet),
+so findings, redaction and exit codes are identical to PR mode. Findings at or
+above the threshold exit `1` and git rejects the commit; a clean change exits
+`0`. A bad repository state exits `2`. No report files are written and nothing
+is uploaded. See [17-agent-hook.md](17-agent-hook.md).
+
+## 11.10 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
 
 These commands run *modules* and keep an auditable task record. They are the
 platform layer; `scan` remains the one-shot, in-process path.

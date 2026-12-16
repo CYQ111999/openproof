@@ -223,3 +223,22 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 维护成本 | 上游升级不影响本实现；本仓库维护 `--since` 的 git 命令契约与 PR 评论文本。若未来格式变更需显式文档更新与测试跟进。 |
 | NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/pr_mode.py` 模块 docstring 与 README/docs 中。 |
 | 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |
+
+---
+
+## 15. P1 Agent 验证钩子采用登记（2026-12-16）
+
+按 R4 许可与归属逐案登记。本轮只借鉴"显式安装、可卸载的托管式 git 钩子"这一设计思想，
+未复制上游源码，也不追加上游 NOTICE 文件；记录来源以便追溯。
+
+| 字段 | 登记内容 |
+|---|---|
+| 来源仓库 / commit / 采集日期 | https://github.com/pre-commit/pre-commit · `60fc0f46df50e81255d3db66477bcea4222f5155`（main，提交时间 2026-12-11T21:22:16Z）· 采集 2026-12-16 [A]（GitHub REST `GET /repos/pre-commit/pre-commit/commits/main`） |
+| 许可证 | **MIT**（GitHub REST `GET /repos/pre-commit/pre-commit/license`：`spdx_id=MIT`，`LICENSE` 首行 `Copyright (c) 2014 pre-commit dev team: Anthony Sottile, Ken Struys`）[A] |
+| 技术方案 | 把 git 钩子的安装/卸载作为显式命令，交给用户决定；钩子脚本本身保持最小，只负责调用真正的检查逻辑，检查逻辑继续复用项目既有路径。 |
+| 复用文件 | **无源码复制**。思想层面参考 pre-commit 的"托管式 hook 安装 + 用户显式启用 + 可逆卸载"契约；本轮未逐行阅读或引入上游任何代码文件，`openproof/agent_hook.py` 由标准库 `subprocess`/`Path` 独立实现。 |
+| 复制程度 | **仅思想，无源码复制**；生成的 `pre-commit` 脚本、标记、状态提示、安装/卸载语义均为 OpenProof 自有设计，与上游脚本文本不同。 |
+| 依赖与安全风险 | 零新增依赖；未安装、未 vendoring、未执行上游代码。安装由 `openproof install-hook` 显式触发，扫描路径从不改写 `.git`；已有钩子绝不覆盖，卸载只删除带 OpenProof 标记的文件。钩子通过 `openproof hook` 复用 `scan --since HEAD --no-report`，输出沿用隐私/密钥脱敏，不上传任何内容。 |
+| 维护成本 | 上游升级不影响本实现；本仓库维护生成脚本文本、标记与 `--fail-on` 嵌入规则。若未来变更脚本格式需显式版本化与测试跟进。 |
+| NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/agent_hook.py` 模块 docstring 与 README/docs 中。 |
+| 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |

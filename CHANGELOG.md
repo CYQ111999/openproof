@@ -12,6 +12,23 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Agent verification hook (`install-hook` / `hook`).** `openproof
+  install-hook` is an explicit, idempotent, reversible opt-in: it writes only a
+  managed `pre-commit` script when no hook exists, refuses to overwrite or
+  delete a foreign hook, and `--uninstall` removes only files carrying
+  OpenProof's markers. Scans never touch `.git`. The generated script calls
+  `openproof hook`, which delegates to the existing `scan . --since HEAD
+  --format pr-comment --no-report` path — changed-file discovery, the
+  sub-directory rebase fix, redaction and exit codes are the same code, not a
+  second implementation. A finding at or above `--fail-on` (`critical` by
+  default) exits non-zero and git rejects the commit; a clean change exits `0`.
+  Initial commits (no `HEAD`) scan the full tree. Added `openproof/agent_hook.py`
+  (stdlib only) and `tests/test_agent_hook.py` (11 real-git-fixture tests:
+  block/allow, redaction, idempotent install, reversible uninstall, foreign-hook
+  refusal, initial commit, out-of-scope findings, real `git commit` e2e and
+  no-argument regression). README (EN/ZH), CLI reference (EN/ZH), new guide 17
+  (EN/ZH) and the adoption register §15 document it. The hook idea is borrowed
+  from pre-commit/pre-commit (MIT); no upstream source was copied.
 - **SARIF 2.1.0 output (`openproof scan --sarif PATH`).** Writes the same real
   findings as the JSON report as a local SARIF 2.1.0 JSON file (no upload, no
   GitHub API calls, no new dependencies). Rule ids are
@@ -268,6 +285,18 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **Agent 验证钩子（`install-hook` / `hook`）。** `openproof install-hook` 是显式、
+  幂等、可逆的启用动作：只在没有钩子时写入受管理的 `pre-commit` 脚本，拒绝覆盖或
+  删除外来钩子；`--uninstall` 只移除带 OpenProof 标记的文件。扫描从不触碰 `.git`。
+  脚本调用 `openproof hook`，后者复用既有 `scan . --since HEAD --format
+  pr-comment --no-report` 路径——变更文件发现、子目录 rebase 修复、脱敏与退出码
+  都是同一份代码，不是第二套实现。命中达到 `--fail-on`（默认 `critical`）的发现时
+  非零退出，git 拒绝提交；干净改动退出 `0`。首次提交没有 `HEAD` 时扫描整棵树。
+  新增 `openproof/agent_hook.py`（仅标准库）与 `tests/test_agent_hook.py`（11 项真实
+  git 夹具测试：拦截/放行、脱敏、幂等安装、可逆卸载、外来钩子拒绝、首次提交、范围外
+  发现、真实 `git commit` 端到端、无参数回归）。README（中英）、CLI 参考（中英）、
+  新指南 17（中英）和采用登记册 §15 已同步。钩子思想借鉴 pre-commit/pre-commit
+  （MIT），未复制上游源码。
 - **SARIF 2.1.0 输出（`openproof scan --sarif PATH`）。** 把与 JSON 报告相同的
   真实发现写成 SARIF 2.1.0 JSON 本地文件（不上传、不调用 GitHub API、不提供
   `action.yml`、不新增依赖）。规则 id 去重并带简短描述；严重度如实映射

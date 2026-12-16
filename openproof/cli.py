@@ -96,6 +96,29 @@ def build_parser() -> argparse.ArgumentParser:
                             help="Deprecated, now the default. Path redaction is "
                                  "always on unless --include-path is given.")
 
+    # Explicit, reversible pre-commit hook. Nothing writes to .git during a
+    # scan; the user must run install-hook themselves. The hook entry reuses
+    # `scan --since HEAD` rather than any second path/changed-file logic.
+    install_hook = sub.add_parser(
+        "install-hook", help="Install or remove the managed pre-commit hook")
+    install_hook.add_argument("--repo", default=".",
+                              help="Repository to install into (default: current dir)")
+    install_hook.add_argument("--uninstall", action="store_true",
+                              help="Remove the managed pre-commit hook (reversible)")
+    install_hook.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS),
+                              default=DEFAULT_FAIL_ON,
+                              help="Finding threshold the installed hook enforces "
+                                   f"(default: {DEFAULT_FAIL_ON})")
+
+    hook = sub.add_parser(
+        "hook", help="Git-called entry: scan files changed since HEAD")
+    hook.add_argument("--repo", default=".",
+                      help="Repository path hook runs in (default: current dir)")
+    hook.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS),
+                      default=DEFAULT_FAIL_ON,
+                      help="Finding threshold that blocks the commit "
+                           f"(default: {DEFAULT_FAIL_ON})")
+
     # ------------------------------------------------------------------
     # Platform commands (modules / tasks / doctor). Additive: the ``scan``
     # path above is untouched, so existing output and exit codes stay fixed.
@@ -245,6 +268,55 @@ def _display_path(path: Path) -> str:
         return str(path)
 
 
+def _cmd_install_hook(args) -> int:
+    """Explicitly install/remove the managed pre-commit hook."""
+    from .agent_hook import HookError, install_hook
+
+    try:
+        outcome = install_hook(Path(args.repo), uninstall=args.uninstall,
+                                fail_on=args.fail_on)
+    except HookError as exc:
+        # HookError text is built without local paths; sanitize anyway so a
+        # future git detail cannot leak into a terminal transcript.
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"  exit {USAGE} means: install-hook needs a git work tree and "
+              "an untouched pre-commit hook.", file=sys.stderr)
+        return USAGE
+    print(outcome.message)
+    return 0
+
+
+def _cmd_hook(args) -> int:
+    """Git-called entry. Delegate to the exact `scan --since` code path."""
+    from .agent_hook import HookError, has_commit
+
+    repo = Path(args.repo)
+    try:
+        rooted = repo.resolve()
+        if not rooted.is_dir():
+            print("error: hook repo path is not a directory", file=sys.stderr)
+            return USAGE
+        first_commit = not has_commit(rooted)
+    except HookError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"  exit {USAGE} means: the hook needs a git repository.",
+              file=sys.stderr)
+        return USAGE
+
+    # pr-comment format prints only a compact, already-redacted comment and
+    # keeps gate reasoning on stderr. --no-report leaves no files behind in a
+    # commit attempt. On an initial commit there is no HEAD to diff against;
+    # every tracked file is new, so scan the tree without --since.
+    scan_argv = ["scan", str(repo), "--format", "pr-comment",
+                 "--no-report", "--fail-on", args.fail_on]
+    if not first_commit:
+        scan_argv += ["--since", "HEAD"]
+    else:
+        print("no HEAD yet (initial commit): scanning the full tree",
+              file=sys.stderr)
+    return main(scan_argv)
+
+
 def _print_progress(result) -> None:
     """Terminal summary rendered from REAL results, never hardcoded."""
     print()
@@ -321,6 +393,11 @@ def main(argv: List[str] = None) -> int:
     if not args.command:
         parser.print_help()
         return 0
+
+    if args.command == "install-hook":
+        return _cmd_install_hook(args)
+    if args.command == "hook":
+        return _cmd_hook(args)
 
     if args.command == "module":
         return _cmd_module(args)
