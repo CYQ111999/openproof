@@ -120,7 +120,10 @@ class TestSubdirRegression(_Base):
         self.assertEqual(repo_rows[0]["file"], "sub/deep/app.py")
         # Same relative-path semantics: measured from each scan root.
         self.assertEqual(sub_rows[0]["file"], "deep/app.py")
-        self.assertEqual(sub_report["git"]["files"][0]["size_bytes"], 34)
+        # Exact byte count, computed from the real file: Windows text mode adds
+        # CRLF (34 bytes) while Linux keeps LF (33). Never hardcode either.
+        self.assertEqual(sub_report["git"]["files"][0]["size_bytes"],
+                         len(target.read_bytes()))
         self.assertNotIn("out_of_scope_changed_files",
                          sub_report["checks"]["git_changes"]["metrics"])
 
@@ -220,7 +223,8 @@ class TestSubdirRegression(_Base):
         self.assertEqual(_rows(report)[0]["file"], "sub/deep/app.py")
         self.assertNotIn("out_of_scope_changed_files",
                          report["checks"]["git_changes"]["metrics"])
-        self.assertEqual(report["git"]["files"][0]["size_bytes"], 34)
+        self.assertEqual(report["git"]["files"][0]["size_bytes"],
+                         len(target.read_bytes()))
 
 
 if __name__ == "__main__":
