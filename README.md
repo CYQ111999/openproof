@@ -479,9 +479,10 @@ from an unbaselined scan. Full guide:
 
 ### 14. CI/CD Integration
 
-> **Verification status:** the workflow below is a **static example**. It was
-> YAML-parsed locally but has **not** been executed on GitHub Actions in this
-> release candidate.
+> **Verification status:** the long workflow below is a **static example**,
+> YAML-parsed locally but not executed in this repository. The composite
+> action in §14.1 is smoke-tested on GitHub-hosted runners by
+> `.github/workflows/action-smoke.yml`.
 
 A workflow must not collapse the exit codes into one. This complete example
 handles `0`–`5`, uploads reports even on failure, and re-exits with the original
@@ -546,8 +547,45 @@ installed. See [`docs/user-guide/en/12-ci-cd.md`](docs/user-guide/en/12-ci-cd.md
 For a GitHub code-scanning handoff, add `--sarif openproof-reports/openproof.sarif`
 to the scan command and upload that local file yourself with GitHub's
 `github/codeql-action/upload-sarif` step (or another SARIF 2.1.0 consumer).
-OpenProof only generates SARIF locally: no upload, no API calls, and no
-`action.yml` are included in this milestone.
+OpenProof only generates SARIF locally: no upload, no API calls. The composite
+action below writes the same local files; uploading them remains your choice.
+
+### 14.1 Composite action (no install, no upload)
+
+Use the action from the repository root. It runs this repository's `run.py scan`
+with the runner's preinstalled Python 3.9+; it never installs dependencies,
+downloads anything, calls GitHub APIs or uploads files.
+
+```yaml
+- uses: actions/checkout@v4
+- id: openproof
+  uses: CYQ111999/openproof@main
+  with:
+    path: .                     # default
+    fail-on: critical           # default; same values as the CLI
+    output: openproof-reports   # default; JSON/Markdown reports
+    # sarif: custom/openproof.sarif  # optional; default <output>/openproof.sarif
+    # include-path: "true"           # default "false" (paths redacted)
+- name: Optional code-scanning handoff (your workflow, not the action)
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: ${{ steps.openproof.outputs.sarif-report }}
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | Project directory to scan |
+| `fail-on` | `critical` | CLI threshold: `critical`, `high`, `medium`, `low`, `info`, `none` |
+| `output` | `openproof-reports` | Directory for `openproof-report.json` / `.md` |
+| `sarif` | empty | SARIF path; empty means `<output>/openproof.sarif` |
+| `include-path` | `false` | `true` opts into absolute paths in reports |
+
+Outputs: `json-report`, `markdown-report`, `sarif-report`, and `exit-code`
+(the CLI's original code, readable from a later step even when the action
+step fails). Exit codes stay exactly `0` (clean), `1` (findings gate),
+`2` (usage), `3` (scan failed / no Python), `4` (incomplete), `5` (report
+write failed). A missing Python maps to `3`; any non-zero CLI code fails the
+action step unless you set `continue-on-error: true` and re-check `exit-code`.
 
 ### 15. Privacy
 
@@ -1088,8 +1126,10 @@ openproof scan . --base v1.4.0   # 对比某个 tag
 
 ### 14. CI/CD 集成
 
-> **验证状态：** 下面的工作流是**静态示例**。它在本地做过 YAML 解析，但在本
-> 发布候选版中**尚未**在 GitHub Actions 上实际运行过。
+> **验证状态：** 下面的长工作流是**静态示例**，只在本地做过 YAML 解析，
+> 没有在本仓库执行。仓库根目录的 composite action 则由
+> `.github/workflows/action-smoke.yml` 在 GitHub 官方 runner 上做真跑 smoke；
+> 见 §14.1。
 
 工作流不得把退出码合并成一个。下面这个完整示例处理 `0`–`5`，即使失败也上传
 报告，并以原始退出码重新退出：
@@ -1153,8 +1193,43 @@ jobs:
 若要把结果交给 GitHub code scanning，可在扫描命令中加
 `--sarif openproof-reports/openproof.sarif`，再在你自己的 workflow 里用 GitHub
 的 `github/codeql-action/upload-sarif` 步骤（或其他 SARIF 2.1.0 消费方）上传
-这个本地文件。OpenProof 只在本地生成 SARIF：本里程碑不包含上传、不调用
-GitHub API，也不提供 `action.yml`。
+这个本地文件。OpenProof 只在本地生成 SARIF，不上传、不调用 GitHub API；
+下面的 composite action 同样只写本地文件，上传与否由你自己的 workflow 决定。
+
+### 14.1 Composite action（不安装、不上传）
+
+在仓库根目录提供 `action.yml`。它用 runner 预装的 Python 3.9+ 直接执行本仓库的
+`run.py scan`；不安装依赖、不下载任何东西、不调用 GitHub API、不上传文件。
+
+```yaml
+- uses: actions/checkout@v4
+- id: openproof
+  uses: CYQ111999/openproof@main
+  with:
+    path: .                     # 默认
+    fail-on: critical           # 默认；取值与 CLI 一致
+    output: openproof-reports   # 默认；JSON/Markdown 报告目录
+    # sarif: custom/openproof.sarif  # 可选；默认 <output>/openproof.sarif
+    # include-path: "true"           # 默认 "false"（路径脱敏）
+- name: 可选的 code scanning 交接（由你的 workflow 负责，不属于 action）
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: ${{ steps.openproof.outputs.sarif-report }}
+```
+
+| 输入 | 默认值 | 含义 |
+|---|---|---|
+| `path` | `.` | 待扫描的项目目录 |
+| `fail-on` | `critical` | CLI 阈值：`critical`、`high`、`medium`、`low`、`info`、`none` |
+| `output` | `openproof-reports` | `openproof-report.json` / `.md` 的目录 |
+| `sarif` | 空 | SARIF 路径；空则写 `<output>/openproof.sarif` |
+| `include-path` | `false` | 设为 `true` 才在报告中写绝对路径 |
+
+输出：`json-report`、`markdown-report`、`sarif-report`、`exit-code`（CLI 原始
+退出码；即使 action 步骤失败，后续步骤也能读取）。退出码严格保持 `0`（干净）、
+`1`（发现门禁）、`2`（用法错误）、`3`（扫描失败 / 无 Python）、`4`（不完整）、
+`5`（报告写入失败）。缺少 Python 记为 `3`；任何非零 CLI 退出码都会让 action
+步骤失败，除非你设置 `continue-on-error: true` 并自行检查 `exit-code`。
 
 ### 15. 隐私
 

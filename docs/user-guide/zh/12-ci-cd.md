@@ -230,6 +230,43 @@ openproof scan . --fail-on high --output reports --sarif reports/openproof.sarif
 
 若要在 GitHub code scanning 中显示结果，请在**你自己的** workflow 中用 GitHub
 的 `github/codeql-action/upload-sarif` 步骤（或任意其他 SARIF 2.1.0 消费方）
-上传这个本地文件。本里程碑不提供上传步骤或 `action.yml`；那是路线图的下一项。
+上传这个本地文件。下面的 action 只写本地文件，不上传。
+
+## 12.11 Composite action（不安装、不上传）
+
+仓库根目录提供 `action.yml`：composite action 用 runner 预装的 Python 3.9+
+直接执行本仓库的 `run.py scan`。使用前先 `actions/checkout`；它不安装依赖、
+不下载任何东西、不调用 GitHub API、也不上传文件。
+
+```yaml
+- uses: actions/checkout@v4
+- id: openproof
+  uses: CYQ111999/openproof@main
+  with:
+    path: .                     # 默认
+    fail-on: critical           # 默认；取值与 CLI 一致
+    output: openproof-reports   # 默认；JSON/Markdown 报告目录
+    # sarif: custom/openproof.sarif  # 可选；默认 <output>/openproof.sarif
+    # include-path: "true"           # 默认 "false"（路径脱敏）
+```
+
+| 输入 | 默认值 | 含义 |
+|---|---|---|
+| `path` | `.` | 待扫描目录 |
+| `fail-on` | `critical` | CLI 阈值：`critical`、`high`、`medium`、`low`、`info`、`none` |
+| `output` | `openproof-reports` | `openproof-report.json` / `.md` 的目录 |
+| `sarif` | 空 | SARIF 路径；空则写 `<output>/openproof.sarif` |
+| `include-path` | `false` | 设为 `true` 才在报告中写绝对路径 |
+
+输出：`json-report`、`markdown-report`、`sarif-report`、`exit-code`。退出码
+严格保持 CLI 的 `0`（干净）、`1`（发现门禁）、`2`（用法错误）、`3`（扫描失败 /
+PATH 上没有 Python 3.9+）、`4`（不完整）、`5`（报告写入失败）；任何非零码都会
+让 action 步骤失败，除非你设置 `continue-on-error: true` 并自行检查
+`exit-code`。所有路径都通过环境变量传递，含空格或引号也安全。
+
+`.github/workflows/action-smoke.yml` 在 GitHub 官方 runner（Ubuntu 与 Windows）
+上真跑该 action：覆盖干净扫描（exit `0`、SARIF 空结果）、真实 CRITICAL 发现
+（exit `1`、SARIF 有对应 result）以及默认路径隐私（SARIF 不含工作区绝对路径
+或密钥字面量）。
 
 下一步：[隐私与安全](13-privacy.md)。

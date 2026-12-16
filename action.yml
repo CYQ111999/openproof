@@ -1,0 +1,116 @@
+name: OpenProof local scan
+description: >-
+  Run this repository's run.py scan locally, write JSON/Markdown/SARIF reports,
+  and expose their paths as outputs. No pip install, no downloads, no uploads.
+author: OpenProof contributors
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Project directory to scan (relative to the workspace unless absolute).
+    required: false
+    default: "."
+  fail-on:
+    description: >-
+      Blocking threshold passed to the CLI: critical (default), high, medium,
+      low, info or none. "none" disables the findings gate only.
+    required: false
+    default: "critical"
+  output:
+    description: >-
+      Directory for openproof-report.json / openproof-report.md
+      (relative to the workspace unless absolute).
+    required: false
+    default: "openproof-reports"
+  sarif:
+    description: >-
+      Optional SARIF 2.1.0 path; when empty the action writes
+      <output>/openproof.sarif. The file is local only.
+    required: false
+    default: ""
+  include-path:
+    description: >-
+      Set to "true" to include absolute local paths in reports. Default is
+      "false" (paths are redacted).
+    required: false
+    default: "false"
+
+outputs:
+  json-report:
+    description: Path to openproof-report.json (relative to the workspace by default).
+    value: ${{ steps.scan.outputs['json-report'] }}
+  markdown-report:
+    description: Path to openproof-report.md.
+    value: ${{ steps.scan.outputs['markdown-report'] }}
+  sarif-report:
+    description: Path to the SARIF 2.1.0 file written locally by this action.
+    value: ${{ steps.scan.outputs['sarif-report'] }}
+  exit-code:
+    description: >-
+      The CLI's original exit code (0/1/2/3/4/5), exposed even when the step
+      fails so a later step can inspect or re-throw it.
+    value: ${{ steps.scan.outputs['exit-code'] }}
+
+runs:
+  using: composite
+  steps:
+    # GitHub-hosted runners ship Python; setup-python is deliberately NOT used
+    # here (the action installs nothing). Missing Python maps to CLI code 3,
+    # "scan failed": no scan was possible, so it must not look like a clean run.
+    - name: Locate Python 3.9+
+      id: python
+      shell: bash
+      run: |
+        set -eo pipefail
+        for candidate in python3 python; do
+          if command -v "$candidate" >/dev/null 2>&1 && \
+             "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+            echo "python=$candidate" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        done
+        echo "::error::OpenProof needs Python 3.9+ on PATH; this action installs nothing"
+        exit 3
+
+    - name: Run OpenProof scan
+      id: scan
+      shell: bash
+      env:
+        OP_PYTHON: ${{ steps.python.outputs.python }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs['fail-on'] }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_INCLUDE_PATH: ${{ inputs['include-path'] }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -eo pipefail
+        out="${INPUT_OUTPUT%/}"
+        sarif="${INPUT_SARIF}"
+        if [ -z "$sarif" ]; then
+          sarif="${out}/openproof.sarif"
+        fi
+
+        # Quote every path through an env var/array: spaces are safe and no
+        # input value is ever evaluated as shell code.
+        extra=()
+        case "${INPUT_INCLUDE_PATH}" in
+          true|TRUE|True|1|yes|YES) extra+=(--include-path) ;;
+        esac
+
+        # Emit outputs BEFORE the gate: they remain readable from if: always()
+        # steps even when the CLI exits 1..5.
+        echo "json-report=${out}/openproof-report.json" >> "$GITHUB_OUTPUT"
+        echo "markdown-report=${out}/openproof-report.md" >> "$GITHUB_OUTPUT"
+        echo "sarif-report=${sarif}" >> "$GITHUB_OUTPUT"
+
+        set +e
+        "$OP_PYTHON" "${ACTION_PATH}/run.py" scan "${INPUT_PATH}" \
+          --fail-on "${INPUT_FAIL_ON}" --output "${out}" \
+          --sarif "${sarif}" "${extra[@]}"
+        rc=$?
+        set -e
+        echo "exit-code=${rc}" >> "$GITHUB_OUTPUT"
+        exit "$rc"

@@ -14,7 +14,7 @@ All notable changes to OpenProof are documented here. The format follows
 
 - **SARIF 2.1.0 output (`openproof scan --sarif PATH`).** Writes the same real
   findings as the JSON report as a local SARIF 2.1.0 JSON file (no upload, no
-  GitHub API calls, no `action.yml`, no new dependencies). Rule ids are
+  GitHub API calls, no new dependencies). Rule ids are
   de-duplicated with short descriptions; severities map honestly (`CRITICAL`/
   `HIGH` → `error`, `MEDIUM` → `warning`, `LOW`/`INFO` → `note`); findings
   without a real location omit `locations`; clean scans emit `results: []`;
@@ -26,6 +26,19 @@ All notable changes to OpenProof are documented here. The format follows
   and severity mapping. README (EN/ZH), CLI reference (EN/ZH) and the CI/CD
   guide document how to generate the file and hand it to GitHub code scanning
   yourself. ROADMAP v0.2.0 item 2 marked done.
+- **Composite GitHub Action (`action.yml`).** Runs this repository's
+  `run.py scan` with the runner's preinstalled Python 3.9+: no pip install, no
+  downloads, no GitHub API calls and no uploads. Inputs `path` (`.`), `fail-on`
+  (`critical`), `output` (`openproof-reports`), optional `sarif` and
+  `include-path` (`false`); outputs `json-report`, `markdown-report`,
+  `sarif-report` and the original CLI `exit-code`. Exit codes stay `0/1/2/3/4/5`
+  and a findings gate failure fails the step (a missing Python maps to `3`).
+  Paths are quoted through environment variables so directory names with spaces
+  work. Added `.github/workflows/action-smoke.yml` which uses `./` on Ubuntu and
+  Windows runners to verify a clean scan (`0`, empty SARIF), a real CRITICAL
+  finding (`1`, matching SARIF result) and default path privacy (no absolute
+  workspace path or secret literal in SARIF). README (EN/ZH) and the CI/CD guides
+  (EN/ZH) document usage and the optional code-scanning handoff.
 
 ## [0.1.0rc1] - 2026-12-10
 

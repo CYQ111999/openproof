@@ -36,14 +36,17 @@
 
 ## Next (v0.2.0) — highest value first
 
-- [ ] **GitHub Actions integration.** Ship an action that wraps
-      `openproof scan --fail-on high` (the exit code now does the gating) and
-      uploads the JSON/SARIF artifacts; no extra dependencies.
+- [ ] **GitHub Actions integration.** Implemented as `action.yml` (composite,
+      no dependencies): wraps `run.py scan` with CLI exit codes intact, exposes
+      JSON/Markdown/SARIF paths, and smoke-tests on GitHub-hosted Ubuntu and
+      Windows runners via `.github/workflows/action-smoke.yml`. Uploading is
+      deliberately **not** part of the action; handoff to code scanning stays
+      in the user's workflow. Check box only after the smoke CI run is green.
 - [x] **SARIF output.** `openproof scan --sarif PATH` writes SARIF 2.1.0 JSON
       locally from the same real findings as the JSON report (rules
       de-duplicated, severities mapped honestly, default path privacy, clean
       scans emit `results: []`). Handing the local file to GitHub code scanning
-      is left to the user until the action/upload item above ships.
+      is left to the user's workflow (the action writes local files only).
 - [ ] **Baseline / history.** Store a signed JSON baseline so a second scan
       shows *new* findings vs. the previous run — the strongest answer to
       "did the AI introduce a new risk?".
@@ -105,13 +108,15 @@
 
 ## 下一步（v0.2.0）—— 价值从高到低
 
-- [ ] **GitHub Actions 集成。** 提供一个封装
-      `openproof scan --fail-on high` 的 action（退出码现已承担门禁职责），
-      并上传 JSON/SARIF 产物；不增加额外依赖。
+- [ ] **GitHub Actions 集成。** 已实现 `action.yml`（composite，无额外依赖）：
+      封装 `run.py scan`，保持 CLI 退出码语义，输出 JSON/Markdown/SARIF 文件路径，
+      并通过 `.github/workflows/action-smoke.yml` 在 GitHub 官方 Ubuntu 与 Windows
+      runner 上真跑 smoke。上传刻意不属于 action；交给 code scanning 仍由用户自己的
+      workflow 完成。待 smoke CI 全绿后再勾选此项。
 - [x] **SARIF 输出。** `openproof scan --sarif PATH` 从与 JSON 报告相同的
       真实发现生成本地 SARIF 2.1.0 JSON（规则去重、严重度如实映射、默认
-      路径隐私、干净扫描输出 `results: []`）。在上面的 action/上传项完成前，
-      把本地文件交给 GitHub code scanning 由用户自行完成。
+      路径隐私、干净扫描输出 `results: []`）。把本地文件交给 GitHub code scanning
+      由用户自己的 workflow 完成（action 只写本地文件）。
 - [ ] **Baseline / 历史。** 存储签名的 JSON baseline，让第二次扫描显示相对
       上次运行的*新增*发现——这是回答"AI 是否引入了新风险？"最有力的答案。
 - [ ] **Pull Request 模式。** `openproof scan --base main` 已存在；增加

@@ -237,7 +237,46 @@ openproof scan . --fail-on high --output reports --sarif reports/openproof.sarif
 
 To show the results in GitHub code scanning, upload the local file from **your
 own** workflow with GitHub's `github/codeql-action/upload-sarif` step (or any
-other SARIF 2.1.0 consumer). No upload step or `action.yml` is shipped in this
-milestone; that is the next roadmap item.
+other SARIF 2.1.0 consumer). The action below only writes local files; it never
+uploads.
+
+## 12.11 Composite action (no install, no upload)
+
+The repository ships `action.yml`, a composite action that runs this
+repository's `run.py scan` with the runner's preinstalled Python 3.9+. It runs
+`actions/checkout` first, installs nothing, downloads nothing, calls no GitHub
+API and uploads nothing.
+
+```yaml
+- uses: actions/checkout@v4
+- id: openproof
+  uses: CYQ111999/openproof@main
+  with:
+    path: .                     # default
+    fail-on: critical           # default; same values as the CLI
+    output: openproof-reports   # default; JSON/Markdown reports
+    # sarif: custom/openproof.sarif  # optional; default <output>/openproof.sarif
+    # include-path: "true"           # default "false" (paths redacted)
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | Directory to scan |
+| `fail-on` | `critical` | CLI threshold: `critical`, `high`, `medium`, `low`, `info`, `none` |
+| `output` | `openproof-reports` | Directory for `openproof-report.json` / `.md` |
+| `sarif` | empty | SARIF path; empty means `<output>/openproof.sarif` |
+| `include-path` | `false` | `true` opts into absolute paths in reports |
+
+Outputs: `json-report`, `markdown-report`, `sarif-report`, `exit-code`. Exit
+codes stay exactly the CLI's `0` (clean), `1` (findings gate), `2` (usage),
+`3` (scan failed / no Python 3.9+ on PATH), `4` (incomplete), `5` (report write
+failed); any non-zero code fails the action step unless you use
+`continue-on-error: true` and re-check `exit-code`. Paths are passed through
+environment variables, so spaces and quotes are safe.
+
+The action is exercised on GitHub-hosted runners (Ubuntu and Windows) by
+`.github/workflows/action-smoke.yml`, covering a clean scan (exit `0`, empty
+SARIF), a real CRITICAL finding (exit `1`, matching SARIF result) and default
+path privacy (no absolute workspace path or secret literal in SARIF).
 
 Next: [privacy and security](13-privacy.md).
