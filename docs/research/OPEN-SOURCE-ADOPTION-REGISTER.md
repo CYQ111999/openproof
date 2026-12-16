@@ -255,3 +255,16 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 设计来源 | 完全由 OpenProof 自身既有真实数据推导：`openproof/models.py` 的 `Finding` / `ScanResult`、`openproof/secrets_scanner.py` 的 `PATTERNS` 与 gitleaks 对齐表、`openproof/exit_codes.py` 的 `GateDecision`、`openproof/baseline.py` 与 `signed_baseline.py` 的既有抑制语义、`openproof/privacy.py` / `utils.py` 的既有脱敏函数。未引入新的外部元数据或评分规则。 |
 | 为什么无需上游归属 | 输出格式 `openproof.explain/1.0`、字段命名与排序、severity basis 文案、验证/抑制提示均由本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
 | 依赖与安全 | 零新增依赖，纯标准库；解释层只消费已完成扫描的结果，不重新调用工具、不调用 GitHub API、不上传任何数据，并对所有文本二次脱敏。 |
+
+---
+
+## 17. P2 批量扫描采用登记（2026-12-16）
+
+本轮**没有复用任何外部仓库的源码或设计思想**，按 R4 逐案登记为“无复用”。
+
+| 字段 | 登记内容 |
+|---|---|
+| 结论 | **无外部采用（no adoption）**。未读取、未复制、未 vendoring、未执行任何第三方仓库源码；未把上游批量扫描工具的并发/汇总方案作为模板。 |
+| 设计来源 | 完全由 OpenProof 自身既有组件推导：`run_scan` 单仓入口、`Finding`/`ScanResult`、`redact_result_secrets`+`redact_result` 脱敏链、`build_sarif`/`build_explain` 映射、`exit_codes.evaluate` 门禁语义，以及既有 eventlog 文件锁的线程安全经验。`ThreadPoolExecutor` 来自 Python 标准库 `concurrent.futures`。 |
+| 为什么无需上游归属 | 输出 schema `openproof.batch/1.0`、目标 id/label/fingerprint 设计、失败隔离与退出码优先级、SARIF 批次属性均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
+| 依赖与安全 | 零新增依赖，纯标准库；批量层不修改 `.git`、不调用 GitHub API、不上传任何数据，所有文本沿用现有脱敏链并额外回显路径脱敏。 |

@@ -177,4 +177,38 @@ basis、confidence、`blocks_gate_at_current_threshold`）、`message`、脱敏�
 文本，即使设置了 `--include-path` 也一样。不上传任何内容。见
 [18-explainability.md](18-explainability.md)。
 
+## 11.11 批量扫描（`batch`）
+
+```text
+openproof batch [PATH ...] [--targets 清单] [--workers N] [--timeout 秒]
+                [--format {text,json,explain,sarif}] [--output 路径]
+                [--fail-on 等级] [--fail-on-incomplete] [--no-baseline]
+```
+
+`batch` 是独立入口，单仓 `scan` 路径完全不变。目标只来自显式位置参数或 UTF-8
+`--targets` 清单（每行一个路径，`#` 为注释，相对路径相对清单位置解析）。
+不自动发现、不做 glob、不访问网络。
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `PATH ...` | — | 显式的本地项目路径（可重复）。 |
+| `--targets 清单` | — | 本地路径清单；与位置参数合并后去重。 |
+| `--workers N` | `4` | 并发目标数，限制在 `1..8`；`>8` 为用法错误（`2`）。 |
+| `--timeout 秒` | `300` | 单目标等待预算；超时记为 `error`，绝不静默 PASS。 |
+| `--format` | `text` | `text`、`json`（`openproof.batch/1.0`）、`explain`（每目标解释视图）、`sarif`（每个成功目标一个 run，另附批次汇总属性）。 |
+| `--output 路径` | — | 另写一份汇总到本地文本文件；不上传、不写二进制。 |
+| `--fail-on 等级` | `critical` | 与 `scan` 相同阈值，逐目标应用。 |
+| `--fail-on-incomplete` | 关闭 | 将目标内被跳过的检查视为不完整。 |
+| `--no-baseline` | 关闭 | 所有目标忽略项目本地 baseline。 |
+
+每个目标隔离运行真实的 `scan` 引擎。无效路径、权限错误或超时会记录为带
+`error_type`（`invalid-path`、`scan-failed`、`timeout`）与脱敏消息的结果，
+其他目标照常完成。结果确定：`--workers 1` 与 `--workers N` 产生相同顺序和文档。
+每条发现都带目标 `id`、脱敏 `label` 与单向 `fingerprint`；stdout/stderr 与汇总文件
+都不会出现绝对路径或密钥字面量。
+
+批次级退出码：`0` 全部干净、`1` 至少一个命中、`4` 目标不完整/出错、`3` 扫描失败、
+`2` 用法错误（workers、清单或 timeout 非法）。命中优先于不完整。见
+[19-batch-scanning.md](19-batch-scanning.md)。
+
 下一步：[CI/CD 集成](12-ci-cd.md)。

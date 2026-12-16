@@ -187,7 +187,45 @@ the gate to changed files and never suppresses an in-scope finding. Paths and
 credential-shaped text are sanitized again here even if `--include-path` was
 set. Nothing is uploaded. See [18-explainability.md](18-explainability.md).
 
-## 11.11 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
+## 11.11 Batch scanning (`batch`)
+
+```text
+openproof batch [PATH ...] [--targets FILE] [--workers N] [--timeout SECONDS]
+                [--format {text,json,explain,sarif}] [--output PATH]
+                [--fail-on LEVEL] [--fail-on-incomplete] [--no-baseline]
+```
+
+`batch` is an independent entry point. The single-repo `scan` path is untouched.
+Targets come only from explicit positional paths or a UTF-8 `--targets`
+manifest (one path per line; `#` comments; relative entries resolve against
+the manifest directory). No discovery, no globbing, no network.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `PATH ...` | — | Explicit local project paths (repeatable). |
+| `--targets FILE` | — | Manifest of local paths; combined with positionals, de-duplicated. |
+| `--workers N` | `4` | Parallel target scans, clamped to `1..8`; `>8` is a usage error (`2`). |
+| `--timeout SECONDS` | `300` | Per-target wait budget; a timeout is an `error` outcome, not a PASS. |
+| `--format` | `text` | `text`, `json` (`openproof.batch/1.0`), `explain` (per-target explain views) or `sarif` (one SARIF run per scanned target plus a batch summary property). |
+| `--output PATH` | — | Also write the rendered summary to a local text file; never uploads, never binary. |
+| `--fail-on LEVEL` | `critical` | Same threshold as `scan`, applied per target. |
+| `--fail-on-incomplete` | off | Treat a target's skipped checks as incomplete. |
+| `--no-baseline` | off | Ignore project-local baselines in every target. |
+
+Each target runs the real `scan` engine in isolation. An invalid path,
+permission error or timeout produces a recorded outcome with an `error_type`
+(`invalid-path`, `scan-failed`, `timeout`) and a redacted message; other
+targets continue. Results are deterministic: `--workers 1` and `--workers N`
+produce the same order and document content. Every finding carries a target
+`id`, a redacted `label` and a one-way `fingerprint`; no absolute path or
+secret literal reaches stdout/stderr or the summary file.
+
+Batch-level exit codes: `0` all targets clean, `1` at least one blocking
+finding, `4` an incomplete/error target, `3` scan failure, `2` usage error
+(invalid workers, manifest or timeout). A blocking finding takes precedence
+over an incomplete target. See [19-batch-scanning.md](19-batch-scanning.md).
+
+## 11.12 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
 
 These commands run *modules* and keep an auditable task record. They are the
 platform layer; `scan` remains the one-shot, in-process path.

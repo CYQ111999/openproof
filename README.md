@@ -68,6 +68,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
     - [13.1 PR mode (`--since` / `--format pr-comment`)](#131-pr-mode---since----format-pr-comment)
     - [13.2 Agent verification hook (`install-hook` / `hook`)](#132-agent-verification-hook-install-hook--hook)
     - [13.3 Result explainability (`--format explain`)](#133-result-explainability---format-explain)
+    - [13.4 Batch scanning (`batch`)](#134-batch-scanning-batch)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -649,6 +650,33 @@ Paths and credentials are sanitized again in the explain layer, even with
 `json` and `pr-comment` outputs and all exit codes are unchanged. See the
 [explainability guide](docs/user-guide/en/18-explainability.md).
 
+#### 13.4 Batch scanning (`batch`)
+
+Scan several explicit local projects in one call and get one deterministic,
+privacy-preserving summary — for CI matrices and local multi-repo sweeps:
+
+```bash
+# explicit paths, up to 8 concurrent targets (default 4)
+openproof batch ./service-a ./service-b ./libs/shared --workers 4
+
+# UTF-8 manifest: one path per line, '#' comments, relative to the manifest dir
+openproof batch --targets ./targets.txt --format json --output batch.json
+
+# machine-readable views reused from the single-repo path
+openproof batch --targets ./targets.txt --format explain --no-baseline
+openproof batch --targets ./targets.txt --format sarif
+```
+
+Each target is scanned independently with the unchanged `scan` engine. An
+invalid path, permission error or timeout becomes a recorded `error` outcome —
+it never silently becomes a PASS and never blocks the other targets. Results
+are order-stable: sequential (`--workers 1`) and parallel runs produce the same
+document. Every finding is tagged with a target id, a redacted label and a
+one-way fingerprint; no absolute path or secret literal is emitted. Exit codes:
+`0` all clean, `1` any blocking finding, `4` an incomplete/error target,
+`3` scan failure, `2` batch usage error. See the
+[batch scanning guide](docs/user-guide/en/19-batch-scanning.md).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -922,6 +950,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
     - [13.1 PR 模式（`--since` / `--format pr-comment`）](#131-pr-模式since--format-pr-comment)
     - [13.2 Agent 验证钩子（`install-hook` / `hook`）](#132-agent-验证钩子install-hook--hook)
     - [13.3 结果可解释性（`--format explain`）](#133-结果可解释性format-explain)
+    - [13.4 批量扫描（`batch`）](#134-批量扫描batch)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1446,6 +1475,30 @@ id/category、严重度、脱敏证据与记录位置。工具没有记录 file+
 解释层会再次脱敏路径与密钥字面量，即使其他输出格式用了 `--include-path` 也一样。
 不上传任何内容。现有 `text`、`json`、`pr-comment` 输出与全部退出码均不变。见
 [可解释性指南](docs/user-guide/zh/18-explainability.md)。
+
+#### 13.4 批量扫描（`batch`）
+
+一次调用扫描多个显式本地项目，得到确定性、脱敏的汇总——用于 CI 矩阵与本地
+多仓库巡检：
+
+```bash
+# 显式路径，最多 8 个并发目标（默认 4）
+openproof batch ./service-a ./service-b ./libs/shared --workers 4
+
+# UTF-8 清单：每行一个路径，'#' 为注释，相对路径相对清单位置解析
+openproof batch --targets ./targets.txt --format json --output batch.json
+
+# 复用单仓的可读/机器视图
+openproof batch --targets ./targets.txt --format explain --no-baseline
+openproof batch --targets ./targets.txt --format sarif
+```
+
+每个目标由**未改动的** `scan` 引擎独立扫描。无效路径、权限错误或超时会如实记录为
+`error` 结果——绝不静默当作 PASS，也不影响其他目标。结果顺序稳定：串行
+（`--workers 1`）与并发运行产生相同文档。每条发现都带目标 id、脱敏标签和单向
+指纹；不输出绝对路径或密钥字面量。退出码：`0` 全部干净、`1` 任一命中、
+`4` 目标不完整/出错、`3` 扫描失败、`2` 批量用法错误。见
+[批量扫描指南](docs/user-guide/zh/19-batch-scanning.md)。
 
 ### 14. CI/CD 集成
 

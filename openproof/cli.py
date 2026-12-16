@@ -121,6 +121,38 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Finding threshold that blocks the commit "
                            f"(default: {DEFAULT_FAIL_ON})")
 
+    # Additive multi-project entry. The single-project `scan` path above is
+    # untouched: batch calls run_scan() in a worker and serializes its own
+    # versioned summary. Nothing here changes existing formats or exit codes.
+    from .batch import DEFAULT_TIMEOUT_S, DEFAULT_WORKERS
+    batch = sub.add_parser(
+        "batch", help="Scan multiple explicit local projects and summarize")
+    batch.add_argument("paths", nargs="*", metavar="PATH",
+                       help="Explicit project paths (repeatable)")
+    batch.add_argument("--targets", metavar="FILE", default=None,
+                       help="UTF-8 manifest: one path per line, '#' comments; "
+                            "relative entries resolve against the manifest dir")
+    batch.add_argument("--workers", type=int, default=DEFAULT_WORKERS,
+                       help=f"Parallel targets, 1..8 (default: {DEFAULT_WORKERS})")
+    batch.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S,
+                       help=f"Per-target wait budget in seconds "
+                            f"(default: {DEFAULT_TIMEOUT_S:g})")
+    batch.add_argument("--format",
+                       choices=["text", "json", "explain", "sarif"],
+                       default="text",
+                       help="Summary output on stdout (default: text)")
+    batch.add_argument("--output", metavar="PATH", default=None,
+                       help="Also write the rendered summary to this local "
+                            "file (never uploads; no binary output)")
+    batch.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS),
+                       default=DEFAULT_FAIL_ON,
+                       help="Finding threshold that blocks a target "
+                            f"(default: {DEFAULT_FAIL_ON})")
+    batch.add_argument("--fail-on-incomplete", action="store_true",
+                       help="Treat a target's skipped gate checks as incomplete")
+    batch.add_argument("--no-baseline", action="store_true",
+                       help="Ignore project-local baselines in every target")
+
     # ------------------------------------------------------------------
     # Platform commands (modules / tasks / doctor). Additive: the ``scan``
     # path above is untouched, so existing output and exit codes stay fixed.
@@ -319,6 +351,82 @@ def _cmd_hook(args) -> int:
     return main(scan_argv)
 
 
+def _cmd_batch(args) -> int:
+    """Multi-project summary. Usage errors are 2; per-target problems are outcomes."""
+    from .batch import (
+        BatchUsageError, build_batch_document, build_batch_sarif, load_targets,
+        normalize_workers, render_batch_text, run_batch,
+    )
+    from .report_io import write_text_files
+
+    try:
+        refs = load_targets(args.paths, args.targets)
+        workers = normalize_workers(args.workers)
+    except BatchUsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"  exit {USAGE} means: batch arguments or the target manifest "
+              "were invalid.", file=sys.stderr)
+        return USAGE
+
+    output_path = None
+    if args.output is not None:
+        output_path = Path(args.output).resolve()
+        if output_path.exists() and output_path.is_dir():
+            print("error: batch output path is a directory (path redacted)",
+                  file=sys.stderr)
+            return USAGE
+
+    if args.timeout <= 0:
+        print("error: --timeout must be greater than zero", file=sys.stderr)
+        return USAGE
+
+    outcomes = run_batch(
+        refs, workers=workers, fail_on=args.fail_on,
+        fail_on_incomplete=args.fail_on_incomplete,
+        use_baseline=not args.no_baseline, timeout=args.timeout,
+        with_explain=(args.format == "explain"),
+    )
+    if args.format == "sarif":
+        payload = json.dumps(build_batch_sarif(outcomes), indent=2,
+                             ensure_ascii=False) + "\n"
+    elif args.format == "text":
+        payload = render_batch_text(outcomes)
+    else:
+        document = build_batch_document(
+            outcomes, fmt=args.format, workers=workers,
+            fail_on=args.fail_on, use_baseline=not args.no_baseline,
+        )
+        payload = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+    summary = build_batch_document(
+        outcomes, fmt=args.format, workers=workers,
+        fail_on=args.fail_on, use_baseline=not args.no_baseline,
+    )["summary"]
+    if args.format != "text":
+        print(f"batch gate: {summary['overall_label']} "
+              f"(exit {summary['overall_code']}) — {summary['reason']}",
+              file=sys.stderr)
+
+    if output_path is not None:
+        try:
+            write_text_files([(output_path, payload)])
+        except OSError as exc:
+            print(f"error: batch summary NOT written: {type(exc).__name__}",
+                  file=sys.stderr)
+            print(f"  exit {REPORT_FAILED} means: the scan finished but the "
+                  "summary could not be saved.", file=sys.stderr)
+            return REPORT_FAILED
+        # A batch is a privacy-first aggregation: never echo the absolute
+        # output path in the confirmation, even when it sits outside the CWD.
+        from .privacy import sanitize_text
+        shown = sanitize_text(str(output_path), output_path)
+        shown = f"{shown}/{output_path.name}" if shown and shown != str(output_path) else output_path.name
+        print(f"Batch summary written: {shown}")
+    else:
+        print(payload, end="")
+    return summary["overall_code"]
+
+
 def _print_progress(result) -> None:
     """Terminal summary rendered from REAL results, never hardcoded."""
     print()
@@ -418,6 +526,8 @@ def main(argv: List[str] = None) -> int:
         return _cmd_install_hook(args)
     if args.command == "hook":
         return _cmd_hook(args)
+    if args.command == "batch":
+        return _cmd_batch(args)
 
     if args.command == "module":
         return _cmd_module(args)

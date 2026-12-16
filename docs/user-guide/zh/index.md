@@ -34,6 +34,7 @@
 | 16 | [PR 模式](16-pr-mode.md) | 需要使用 `--since` 与紧凑 PR 评论 |
 | 17 | [Agent 验证钩子](17-agent-hook.md) | 希望变更文件命中风险时拒绝提交 |
 | 18 | [结果可解释性](18-explainability.md) | 需要知道 finding 为何命中、如何核验与抑制 |
+| 19 | [批量扫描](19-batch-scanning.md) | 需要一次隔离、确定性地扫描多个本地项目 |
 
 ## 30 秒上手
 

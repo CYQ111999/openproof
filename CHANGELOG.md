@@ -12,6 +12,26 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Batch scanning (`openproof batch`).** One invocation scans multiple
+  explicit local projects and emits one deterministic, privacy-preserving
+  summary. Targets come from positional paths or a UTF-8 `--targets` manifest;
+  `--workers` is bounded to `1..8`, `--timeout` is per target, and results are
+  identical for sequential and parallel execution. Each target is isolated:
+  invalid paths, permission errors and timeouts are recorded with an
+  `error_type` instead of becoming a fake PASS, and never suppress other
+  targets. `--format text|json|explain|sarif` reuses the existing redaction and
+  SARIF/explain mappings; every finding is tagged with a redacted target id,
+  label and one-way fingerprint (`path_disclosure: false`). New versioned
+  schema `openproof.batch/1.0`. Batch exit codes: `0` all clean, `1` blocking
+  finding, `4` incomplete/error target, `3` scan failure, `2` usage error;
+  a blocking finding outranks an incomplete target. New `openproof/batch.py`
+  (stdlib only) and `tests/test_batch.py` (16 real-fixture tests / 10 subtests:
+  aggregation, failure isolation, concurrency==sequential, worker cap,
+  redaction, output file, manifest determinism, and zero regression for
+  single-repo `scan`/hook/SARIF/baseline/PR-mode/explain). Bilingual README,
+  CLI reference, new guide 19 and register §17 included; the single-repo
+  `scan` path, all output schemas and all exit codes are unchanged.
+
 - **Result explainability (`--format explain`).** `openproof scan .
   --format explain --no-report` prints a versioned, machine-readable
   `openproof.explain/1.0` JSON document on stdout while the gate line stays on
@@ -309,6 +329,20 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 ## [未发布]
 
 ### 新增
+
+- **批量扫描（`openproof batch`）。** 一次调用扫描多个显式本地项目，输出确定性、
+  脱敏的汇总。目标来自位置参数或 UTF-8 `--targets` 清单；`--workers` 限制在
+  `1..8`，`--timeout` 逐目标生效；串行与并发产生相同结果。每个目标独立隔离：
+  无效路径、权限错误与超时都会带 `error_type` 如实记录，绝不静默当作 PASS，
+  也不影响其他目标。`--format text|json|explain|sarif` 复用既有脱敏与
+  SARIF/explain 映射；每条发现都带脱敏的目标 id、标签与单向指纹
+  （`path_disclosure: false`）。新增带版本的 `openproof.batch/1.0` schema。
+  批次退出码：`0` 全部干净、`1` 命中、`4` 目标不完整/出错、`3` 扫描失败、
+  `2` 用法错误；命中优先于不完整。新增 `openproof/batch.py`（仅标准库）与
+  `tests/test_batch.py`（16 项真实夹具测试 / 10 个子测试：汇总、失败隔离、
+  并发==串行、并发度上限、脱敏、输出文件、清单确定性，以及单仓
+  scan/hook/SARIF/baseline/PR 模式/explain 零回归）。含双语 README、CLI 参考、
+  新指南 19 与采用登记册 §17；单仓 `scan` 路径、所有输出 schema 与退出码不变。
 
 - **结果可解释性（`--format explain`）。** `openproof scan . --format explain
   --no-report` 在 stdout 输出带版本的机器可读文档 `openproof.explain/1.0`，门禁
