@@ -69,6 +69,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
     - [13.2 Agent verification hook (`install-hook` / `hook`)](#132-agent-verification-hook-install-hook--hook)
     - [13.3 Result explainability (`--format explain`)](#133-result-explainability---format-explain)
     - [13.4 Batch scanning (`batch`)](#134-batch-scanning-batch)
+    - [13.5 Local history & trends](#135-local-history--trends)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -677,6 +678,32 @@ one-way fingerprint; no absolute path or secret literal is emitted. Exit codes:
 `3` scan failure, `2` batch usage error. See the
 [batch scanning guide](docs/user-guide/en/19-batch-scanning.md).
 
+#### 13.5 Local history & trends
+
+Persist real scan summaries locally and view them in a same-origin web page.
+Recording is **explicit**: `scan` and `batch` never write history by default.
+
+```bash
+# record redacted summaries from existing real JSON output
+openproof scan . --format json --no-report > openproof-report.json
+openproof history record --from openproof-report.json \
+  --dir .workbench/history
+
+# deterministic aggregate for the local UI (no generated-at timestamp)
+openproof history aggregate --dir .workbench/history \
+  --output openproof/webui/static/trends.json
+openproof serve            # open /trends, or /trends?data=/trends.json
+
+# optional: remove local records (explicit confirmation required)
+openproof history clear --dir .workbench/history --yes
+```
+
+Records contain timestamps, redacted target ids/fingerprints, rule/severity
+counts and gate conclusions only — no absolute paths, secret literals or raw
+finding text. Corrupt lines are skipped and counted; empty history produces an
+honest empty document. Nothing is uploaded and no network service is called.
+See the [history & trends guide](docs/user-guide/en/20-history-trends.md).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -952,6 +979,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
     - [13.2 Agent 验证钩子（`install-hook` / `hook`）](#132-agent-验证钩子install-hook--hook)
     - [13.3 结果可解释性（`--format explain`）](#133-结果可解释性format-explain)
     - [13.4 批量扫描（`batch`）](#134-批量扫描batch)
+    - [13.5 本地历史与趋势](#135-本地历史与趋势)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1500,6 +1528,31 @@ openproof batch --targets ./targets.txt --format sarif
 指纹；不输出绝对路径或密钥字面量。退出码：`0` 全部干净、`1` 任一命中、
 `4` 目标不完整/出错、`3` 扫描失败、`2` 批量用法错误。见
 [批量扫描指南](docs/user-guide/zh/19-batch-scanning.md)。
+
+#### 13.5 本地历史与趋势
+
+把真实扫描结果沉淀为本地历史，并在同源本地网页中查看。记录是**显式启用**的：
+`scan` 与 `batch` 默认绝不写历史。
+
+```bash
+# 从已有的真实 JSON 输出记录脱敏摘要
+openproof scan . --format json --no-report > openproof-report.json
+openproof history record --from openproof-report.json \
+  --dir .workbench/history
+
+# 生成确定性聚合文档给本地 UI（不含生成时间戳）
+openproof history aggregate --dir .workbench/history \
+  --output openproof/webui/static/trends.json
+openproof serve            # 打开 /trends，或 /trends?data=/trends.json
+
+# 可选：删除本地记录（需显式确认）
+openproof history clear --dir .workbench/history --yes
+```
+
+记录只含时间戳、脱敏的目标 id/指纹、规则/严重度计数与门禁结论——没有绝对路径、
+密钥字面量或原始发现文本。损坏行会被跳过并计数；空历史输出诚实的空文档。
+不上传任何内容，不调用任何网络服务。见
+[历史与趋势指南](docs/user-guide/zh/20-history-trends.md)。
 
 ### 14. CI/CD 集成
 

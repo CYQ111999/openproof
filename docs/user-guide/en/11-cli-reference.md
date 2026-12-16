@@ -225,7 +225,33 @@ finding, `4` an incomplete/error target, `3` scan failure, `2` usage error
 (invalid workers, manifest or timeout). A blocking finding takes precedence
 over an incomplete target. See [19-batch-scanning.md](19-batch-scanning.md).
 
-## 11.12 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
+## 11.12 Local history (`history`)
+
+`history` is opt-in. `scan` and `batch` never invoke it; they keep their exact
+files, schemas and exit codes. Inputs must be real OpenProof JSON documents
+(single-repo report, `openproof.batch/1.0`, or `openproof.explain/1.0`).
+
+```text
+openproof history record --from FILE [--from FILE ...] [--dir DIR]
+                         [--fail-on LEVEL] [--fail-on-incomplete]
+openproof history aggregate [--dir DIR] [--top N] [--output FILE]
+openproof history clear --dir DIR --yes
+```
+
+| Command | Behaviour |
+|---|---|
+| `record` | Appends one redacted record per scan target. `--from` is repeatable. `--fail-on` derives the gate for a single-repo report (batch/explain carry their own gate). Records are staged and atomically replaced as JSONL. |
+| `aggregate` | Pure function of the record file. Emits `openproof.trends/1.0` with `timeline`, `severity_distribution`, `rules_top`, `targets`, `source_count`, `skipped_records` and `notes`. No generated-at field: the same history yields the same bytes. Corrupt or foreign records are skipped and counted. |
+| `clear` | Deletes the local records file. `--yes` is required; there is no interactive prompt. |
+
+Default history directory is `.workbench/history` under the current directory.
+No absolute path, secret literal or raw finding text is persisted. Nothing is
+uploaded and no network call is made. For a single-repo report, the recorded
+gate uses `--fail-on` (default `critical`) plus the real check statuses — the
+report itself is unchanged. A batch error target records gate `4 / INCOMPLETE`.
+See [20-history-trends.md](20-history-trends.md).
+
+## 11.13 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
 
 These commands run *modules* and keep an auditable task record. They are the
 platform layer; `scan` remains the one-shot, in-process path.

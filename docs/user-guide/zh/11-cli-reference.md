@@ -211,4 +211,28 @@ openproof batch [PATH ...] [--targets 清单] [--workers N] [--timeout 秒]
 `2` 用法错误（workers、清单或 timeout 非法）。命中优先于不完整。见
 [19-batch-scanning.md](19-batch-scanning.md)。
 
+## 11.12 本地历史（`history`）
+
+`history` 是显式启用的。`scan` 与 `batch` 从不调用它，它们的文件、schema 与退出码
+完全不变。输入必须是真实的 OpenProof JSON 文档（单仓报告、`openproof.batch/1.0`
+或 `openproof.explain/1.0`）。
+
+```text
+openproof history record --from 文件 [--from 文件 ...] [--dir 目录]
+                         [--fail-on 等级] [--fail-on-incomplete]
+openproof history aggregate [--dir 目录] [--top N] [--output 文件]
+openproof history clear --dir 目录 --yes
+```
+
+| 命令 | 行为 |
+|---|---|
+| `record` | 每个扫描目标追加一条脱敏记录；`--from` 可重复。单仓报告用 `--fail-on` 推导门禁（batch/explain 自带门禁）。记录先暂存再原子替换，以 JSONL 落盘。 |
+| `aggregate` | 对记录文件的纯函数。输出 `openproof.trends/1.0`：`timeline`、`severity_distribution`、`rules_top`、`targets`、`source_count`、`skipped_records`、`notes`。不含生成时间戳：相同历史产生相同字节。损坏或外来记录跳过并计数。 |
+| `clear` | 删除本地记录文件，必须给 `--yes`；没有交互式提问。 |
+
+默认历史目录是当前目录下的 `.workbench/history`。不落盘绝对路径、密钥字面量或
+原始发现文本；不上传、不调用网络。单仓报告的门禁由 `--fail-on`（默认 `critical`）
+与真实检查状态推导，报告本身不变。批量错误目标记录门禁 `4 / INCOMPLETE`。见
+[20-history-trends.md](20-history-trends.md)。
+
 下一步：[CI/CD 集成](12-ci-cd.md)。

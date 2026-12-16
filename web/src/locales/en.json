@@ -34,7 +34,8 @@
     "theme_dark": "Dark",
     "goal": "Goal Runner",
     "governance": "Mainline Governance",
-    "connectors": "Connectors"
+    "connectors": "Connectors",
+    "trends": "Trends"
   },
   "common": {
     "all": "All",
@@ -728,5 +729,32 @@
     "evidence_col_type": "Type",
     "evidence_col_sha256": "SHA-256",
     "evidence_col_integrity": "Integrity"
+  },
+  "trends": {
+    "kicker": "Local history / no upload",
+    "title": "Scan trends",
+    "subtitle": "Charts are built only from a locally exported openproof.trends/1.0 document. No data is fetched from a server unless you pass ?data=/trends.json, and nothing is uploaded.",
+    "load": "Load local JSON",
+    "empty_title": "No trend document loaded",
+    "empty_hint": "Export one with: openproof history aggregate --dir .workbench/history --output trends.json. Then load that local file here.",
+    "records": "Records",
+    "findings": "Findings",
+    "rules": "Top rules",
+    "skipped": "Skipped",
+    "timeline_title": "Finding count over recorded scans",
+    "timeline_empty": "No recorded scans in this document",
+    "gate_blocks": "{{count}} non-zero gate(s)",
+    "severity_title": "Severity distribution",
+    "rules_title": "Rule frequency",
+    "rules_meta": "Top N from the aggregate",
+    "rules_empty": "No rule hits in this document",
+    "targets_title": "Target comparison",
+    "targets_empty": "No targets in this document",
+    "col_target": "Target (redacted)",
+    "col_scans": "Scans",
+    "col_first": "First",
+    "col_last": "Last",
+    "col_delta": "Δ findings",
+    "col_gate": "Last gate"
   }
 }

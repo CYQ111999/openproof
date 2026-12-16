@@ -34,7 +34,8 @@
     "theme_dark": "深色",
     "goal": "目标执行",
     "governance": "主线治理",
-    "connectors": "连接器"
+    "connectors": "连接器",
+    "trends": "趋势看板"
   },
   "common": {
     "all": "全部",
@@ -728,5 +729,32 @@
     "evidence_col_type": "类型",
     "evidence_col_sha256": "SHA-256",
     "evidence_col_integrity": "完整性"
+  },
+  "trends": {
+    "kicker": "本地历史 / 不上传",
+    "title": "扫描趋势",
+    "subtitle": "图表只来自本地导出的 openproof.trends/1.0 文档。除非显式使用 ?data=/trends.json，否则不读取任何服务端数据；也不会上传任何内容。",
+    "load": "载入本地 JSON",
+    "empty_title": "尚未载入趋势文档",
+    "empty_hint": "先执行：openproof history aggregate --dir .workbench/history --output trends.json，然后在本地载入该文件。",
+    "records": "记录数",
+    "findings": "发现数",
+    "rules": "Top 规则",
+    "skipped": "跳过记录",
+    "timeline_title": "历次记录的发现数",
+    "timeline_empty": "该文档没有扫描记录",
+    "gate_blocks": "{{count}} 个非零门禁",
+    "severity_title": "严重度分布",
+    "rules_title": "规则命中频率",
+    "rules_meta": "聚合结果 Top N",
+    "rules_empty": "该文档没有规则命中",
+    "targets_title": "目标对比",
+    "targets_empty": "该文档没有目标",
+    "col_target": "目标（已脱敏）",
+    "col_scans": "扫描次数",
+    "col_first": "首次",
+    "col_last": "最近",
+    "col_delta": "发现变化",
+    "col_gate": "最近门禁"
   }
 }

@@ -17,6 +17,7 @@ import { ReportsPage } from '@/pages/ReportsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { TaskDetailPage } from '@/pages/TaskDetailPage'
 import { TasksPage } from '@/pages/TasksPage'
+import { TrendsPage } from '@/pages/TrendsPage'
 import { VerificationPage } from '@/pages/VerificationPage'
 
 // The two graph pages pull in React Flow. Splitting them keeps the first paint
@@ -67,6 +68,7 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route path="/trends" element={<TrendsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -153,6 +153,43 @@ def build_parser() -> argparse.ArgumentParser:
     batch.add_argument("--no-baseline", action="store_true",
                        help="Ignore project-local baselines in every target")
 
+    # Explicit local history. scan/batch never call this implicitly, so their
+    # files, schemas and exit codes stay exactly as they were.
+    history = sub.add_parser(
+        "history", help="Record and aggregate local scan history (explicit only)")
+    history_sub = history.add_subparsers(dest="history_cmd", metavar="ACTION")
+    history_record = history_sub.add_parser(
+        "record", help="Append redacted summaries from real scan/batch/explain JSON")
+    history_record.add_argument("--from", dest="inputs", action="append",
+                                required=True, metavar="FILE",
+                                help="Existing OpenProof JSON document (repeatable)")
+    history_record.add_argument("--dir", dest="history_dir", default=None,
+                                help="Local history directory "
+                                     "(default: .workbench/history)")
+    history_record.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS),
+                                default=DEFAULT_FAIL_ON,
+                                help="Threshold used to derive a gate from a single "
+                                     f"scan report (default: {DEFAULT_FAIL_ON})")
+    history_record.add_argument("--fail-on-incomplete", action="store_true",
+                                help="Also treat skipped checks as incomplete when "
+                                     "deriving a single scan's gate")
+    history_aggregate = history_sub.add_parser(
+        "aggregate", help="Build a deterministic JSON trend document")
+    history_aggregate.add_argument("--dir", dest="history_dir", default=None,
+                                   help="Local history directory "
+                                        "(default: .workbench/history)")
+    history_aggregate.add_argument("--top", type=int, default=10,
+                                   help="Number of top rules to include (1..100)")
+    history_aggregate.add_argument("--output", metavar="FILE", default=None,
+                                   help="Also write the JSON document to this local file")
+    history_clear = history_sub.add_parser(
+        "clear", help="Delete all local history records")
+    history_clear.add_argument("--dir", dest="history_dir", default=None,
+                               help="Local history directory "
+                                    "(default: .workbench/history)")
+    history_clear.add_argument("--yes", action="store_true",
+                               help="Confirm deletion (required; no interactive prompt)")
+
     # ------------------------------------------------------------------
     # Platform commands (modules / tasks / doctor). Additive: the ``scan``
     # path above is untouched, so existing output and exit codes stay fixed.
@@ -427,6 +464,77 @@ def _cmd_batch(args) -> int:
     return summary["overall_code"]
 
 
+def _cmd_history(args) -> int:
+    """Explicit local history. Never invoked by scan/batch implicitly."""
+    from .history import (
+        HistoryError, HistoryInputError, aggregate_history, append_records,
+        clear_history, default_history_dir, load_document, records_from_document,
+    )
+
+    action = getattr(args, "history_cmd", None)
+    if not action:
+        print("error: history requires record, aggregate or clear", file=sys.stderr)
+        print(f"  exit {USAGE} means: no history action was given.", file=sys.stderr)
+        return USAGE
+    raw_dir = getattr(args, "history_dir", None)
+    directory = Path(raw_dir).resolve() if raw_dir else default_history_dir()
+
+    try:
+        if action == "record":
+            records = []
+            for source in args.inputs:
+                document = load_document(source)
+                records.extend(records_from_document(
+                    document, str(source), fail_on=args.fail_on,
+                    fail_on_incomplete=args.fail_on_incomplete))
+            append_records(records, history_dir=directory)
+            for record in records:
+                target = record["target"]
+                print(f"recorded {record['record_id']} {target['id']} "
+                      f"exit {record['gate']['code']}")
+            print(f"{len(records)} local history record(s) appended")
+            return 0
+
+        if action == "aggregate":
+            document = aggregate_history(directory, top_n=args.top)
+            payload = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+            if args.output is not None:
+                output = Path(args.output).resolve()
+                if output.exists() and output.is_dir():
+                    print("error: history output path is a directory (path redacted)",
+                          file=sys.stderr)
+                    return USAGE
+                try:
+                    write_text_files([(output, payload)])
+                except OSError:
+                    print("error: history aggregate NOT written (path redacted)",
+                          file=sys.stderr)
+                    return REPORT_FAILED
+                # Never echo an absolute path in a privacy-first tool.
+                print(f"Trend document written: {output.name}")
+            else:
+                print(payload, end="")
+            return 0
+
+        if action == "clear":
+            if not args.yes:
+                print("error: history clear requires --yes (no interactive prompt)",
+                      file=sys.stderr)
+                return USAGE
+            removed = clear_history(directory)
+            print("local history cleared" if removed else "local history was already empty")
+            return 0
+    except HistoryInputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"  exit {USAGE} means: the history input was invalid.", file=sys.stderr)
+        return USAGE
+    except HistoryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return REPORT_FAILED
+
+    return USAGE
+
+
 def _print_progress(result) -> None:
     """Terminal summary rendered from REAL results, never hardcoded."""
     print()
@@ -549,6 +657,8 @@ def main(argv: List[str] = None) -> int:
         return _cmd_report(args)
     if args.command == "serve":
         return _cmd_serve(args)
+    if args.command == "history":
+        return _cmd_history(args)
 
     if args.command == "scan":
         path = Path(args.path).resolve()

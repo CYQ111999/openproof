@@ -1,4 +1,5 @@
 import {
+  Activity,
   Bot,
   FileCheck2,
   FileText,
@@ -74,7 +75,10 @@ export const NAV: NavGroup[] = [
   },
   {
     key: 'group_explore',
-    items: [{ to: '/constellation', key: 'constellation', icon: Orbit }],
+    items: [
+      { to: '/constellation', key: 'constellation', icon: Orbit },
+      { to: '/trends', key: 'trends', icon: Activity },
+    ],
   },
 ]
 

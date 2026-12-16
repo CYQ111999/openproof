@@ -723,3 +723,66 @@ export interface McpDiscovery {
   protocol_version: string
   demo: false
 }
+
+/* Local history trend contract. Mirrors openproof/history.py field for field;
+   no UI-only field is added and nothing is fetched from an external service. */
+
+export interface TrendTargetRef {
+  id: string
+  label: string
+  fingerprint: string
+}
+
+export interface TrendGate {
+  code: number
+  label: string
+  threshold: string | null
+}
+
+export interface TrendSource {
+  kind: string | null
+  file: string | null
+}
+
+export interface TrendTimelineItem {
+  record_id: string
+  recorded_at: string | null
+  scan_time: string | null
+  source: TrendSource
+  target: TrendTargetRef
+  status: string
+  gate: TrendGate
+  finding_count: number
+  by_severity: Record<string, number>
+  error_type: string | null
+}
+
+export interface TrendRule {
+  rule_id: string
+  tool: string
+  category: string
+  count: number
+}
+
+export interface TrendTargetSummary extends TrendTargetRef {
+  scans: number
+  finding_count: number
+  first_recorded_at: string | null
+  last_recorded_at: string | null
+  first_finding_count: number
+  last_finding_count: number
+  delta: number
+  last_gate_code: number
+  last_gate_label: string
+}
+
+export interface TrendsDocument {
+  schema: string
+  source_count: number
+  skipped_records: number
+  severity_distribution: Record<string, number>
+  rules_top: TrendRule[]
+  targets: TrendTargetSummary[]
+  timeline: TrendTimelineItem[]
+  notes: string[]
+}

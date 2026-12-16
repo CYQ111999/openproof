@@ -268,3 +268,16 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 设计来源 | 完全由 OpenProof 自身既有组件推导：`run_scan` 单仓入口、`Finding`/`ScanResult`、`redact_result_secrets`+`redact_result` 脱敏链、`build_sarif`/`build_explain` 映射、`exit_codes.evaluate` 门禁语义，以及既有 eventlog 文件锁的线程安全经验。`ThreadPoolExecutor` 来自 Python 标准库 `concurrent.futures`。 |
 | 为什么无需上游归属 | 输出 schema `openproof.batch/1.0`、目标 id/label/fingerprint 设计、失败隔离与退出码优先级、SARIF 批次属性均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
 | 依赖与安全 | 零新增依赖，纯标准库；批量层不修改 `.git`、不调用 GitHub API、不上传任何数据，所有文本沿用现有脱敏链并额外回显路径脱敏。 |
+
+---
+
+## 18. P2 趋势仪表盘采用登记（2026-12-16）
+
+本轮**没有复用任何外部仓库的源码或设计思想**，按 R4 逐案登记为“无复用”。
+
+| 字段 | 登记内容 |
+|---|---|
+| 结论 | **无外部采用（no adoption）**。未读取、未复制、未 vendoring、未执行任何第三方仓库源码；未把上游趋势仪表盘或前端图表库作为模板。 |
+| 设计来源 | 完全由 OpenProof 自身既有组件推导：`scan`/`batch`/`explain` 的真实 JSON 输出、`exit_codes.evaluate` 门禁、`privacy.sanitize_text` + `utils.redact_secrets_in_text` 脱敏链、既有 `web/src/components/ui/charts.tsx` 的 Spectrum/Legend/Meter 与统一 `nav.ts` 导航表。图表用原生 SVG + 既有组件，未引入图表库。 |
+| 为什么无需上游归属 | 历史 schema `openproof.history/1.0`、聚合 schema `openproof.trends/1.0`、原子写/损坏降级规则、趋势页布局与字段映射均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
+| 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。历史层只读本地 JSON、只写本地 JSONL，不调用 GitHub API、不上传、不写二进制。前端只接受同源相对 `?data=` 路径，拒绝 URL scheme / protocol-relative / 父路径穿越。 |

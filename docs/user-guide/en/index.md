@@ -33,6 +33,7 @@ Every command on these pages was checked against the actual CLI of
 | 17 | [Agent verification hook](17-agent-hook.md) | you want commits blocked when changed files contain findings |
 | 18 | [Result explainability](18-explainability.md) | you need to know why a finding fired and how to verify or suppress it |
 | 19 | [Batch scanning](19-batch-scanning.md) | you need to scan many local projects in one isolated, deterministic run |
+| 20 | [Local history & trends](20-history-trends.md) | you need a local, upload-free trend view built from real scan output |
 
 ## The 30-second version
 

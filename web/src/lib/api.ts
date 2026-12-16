@@ -103,6 +103,40 @@ function mutate<T>(path: string, method: 'POST' | 'PUT' | 'DELETE',
   })
 }
 
+/**
+ * Same-origin, local-only data file. Used by the trend page: the Python CLI
+ * exports a JSON document to the local bundle directory and the page loads it
+ * through a relative path. Scheme URLs, protocol-relative URLs and parent
+ * traversal are rejected, so this can never be pointed at an external service.
+ */
+export function localDataPath(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const value = raw.trim()
+  if (!value.startsWith('/') || value.startsWith('//')) return null
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.includes('\\')) return null
+  if (value.split('/').some((part) => part === '..')) return null
+  return value
+}
+
+async function localJson(path: string): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(path, { headers: { Accept: 'application/json' } })
+  } catch (cause) {
+    throw new ApiError(0, 'local_file_unreadable',
+      cause instanceof Error ? cause.message : 'local file unreadable')
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, 'local_file_error',
+      `${response.status} ${response.statusText}`)
+  }
+  try {
+    return await response.json()
+  } catch {
+    throw new ApiError(response.status, 'local_file_invalid', 'not valid JSON')
+  }
+}
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -120,6 +154,7 @@ export interface TaskQuery {
 }
 
 export const api = {
+  localJson,
   health: () => request<Health>('/health'),
   overview: () => request<Overview>('/overview'),
   tasks: (params: TaskQuery = {}) => request<TaskListResponse>(`/tasks${query({ ...params })}`),

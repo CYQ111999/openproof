@@ -12,6 +12,19 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Local history and trends.** New explicit `openproof history record|aggregate|clear`
+  commands turn existing real scan/batch/explain JSON into redacted local JSONL
+  records (`openproof.history/1.0`) and a deterministic, timestamp-free
+  `openproof.trends/1.0` aggregate. Writes are staged and atomic; corrupt lines
+  are skipped and counted; empty history yields honest empty arrays. `scan` and
+  `batch` never write history by default. A Trends page was added to the
+  existing React/Vite workbench and `nav.ts` (no new npm package): timeline,
+  severity distribution, rule frequency and target comparison from the local
+  aggregate only, loaded via an explicit file picker or same-origin `?data=`
+  path; no external request and no upload. New `openproof/history.py`,
+  `tests/test_history.py` (10 real-fixture tests) and `web/tests/e2e/trends.mjs`
+  (8 browser checks, no console errors); bilingual README, CLI reference and
+  guide 20 included. All existing output schemas and exit codes are unchanged.
 - **Batch scanning (`openproof batch`).** One invocation scans multiple
   explicit local projects and emits one deterministic, privacy-preserving
   summary. Targets come from positional paths or a UTF-8 `--targets` manifest;
@@ -330,6 +343,16 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **本地历史与趋势。** 新增显式 `openproof history record|aggregate|clear` 命令，
+  把已有的真实 scan/batch/explain JSON 转为脱敏本地 JSONL 记录
+  （`openproof.history/1.0`）与确定性、无生成时间戳的 `openproof.trends/1.0`
+  聚合文档。写入先暂存再原子替换；损坏行跳过并计数；空历史输出诚实的空数组。
+  `scan` 与 `batch` 默认绝不写历史。在既有 React/Vite 工作台与 `nav.ts` 中新增
+  趋势页（不新增 npm 包）：时间轴、严重度分布、规则频率与目标对比只来自本地
+  聚合文档，通过显式文件选择或同源 `?data=` 路径载入；不发起外部请求、不上传。
+  新增 `openproof/history.py`、`tests/test_history.py`（10 项真实夹具测试）与
+  `web/tests/e2e/trends.mjs`（8 项浏览器检查、无控制台错误）；含双语 README、
+  CLI 参考与新指南 20。所有既有输出 schema 与退出码不变。
 - **批量扫描（`openproof batch`）。** 一次调用扫描多个显式本地项目，输出确定性、
   脱敏的汇总。目标来自位置参数或 UTF-8 `--targets` 清单；`--workers` 限制在
   `1..8`，`--timeout` 逐目标生效；串行与并发产生相同结果。每个目标独立隔离：
