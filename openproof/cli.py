@@ -22,7 +22,12 @@ from .exit_codes import (
 from .models import CheckStatus
 from .privacy import redact_result
 from .scanner import run_scan
+from .pr_mode import (
+    PRUsageError, apply_since_scope, changed_files_since, render_pr_comment,
+    scope_prefix,
+)
 from .report_generator import redact_result_secrets, write_reports, write_sarif
+from .report_io import write_text_files
 from .signed_baseline import (
     SignedBaselineError, apply_since_baseline, build_baseline, load_baseline,
     write_baseline,
@@ -48,10 +53,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="Scan the current (or given) project")
     scan.add_argument("path", nargs="?", default=".", help="Project path (default: current dir)")
-    scan.add_argument("--base", default=None,
-                      help="Base branch/committish to diff against (e.g. main)")
-    scan.add_argument("--format", choices=["text", "json"], default="text",
-                      help="Terminal output format (reports are always written)")
+    history_group = scan.add_mutually_exclusive_group()
+    history_group.add_argument("--base", default=None,
+                               help="Base branch/committish to diff against (e.g. main)")
+    history_group.add_argument("--since", metavar="SHA", default=None,
+                               help="PR mode: only findings in files changed by "
+                                    "`git diff --name-only SHA` reach the gate")
+    history_group.add_argument("--baseline", metavar="PATH", default=None,
+                               help="Write a checksum-sealed JSON baseline of "
+                                    "this scan's real findings (local only)")
+    history_group.add_argument("--since-baseline", metavar="PATH", default=None,
+                               help="Only report findings not present in this "
+                                    "baseline; known findings stay in report "
+                                    "metrics and do not block the gate")
+    scan.add_argument("--format", choices=["text", "json", "pr-comment"], default="text",
+                      help="Terminal output format (reports are always written "
+                           "unless --no-report is given)")
     scan.add_argument("--output", default=".", help="Directory for reports (default: current dir)")
     scan.add_argument("--no-report", action="store_true",
                       help="Do not write report files")
@@ -59,14 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Also write findings as a SARIF 2.1.0 JSON file at PATH "
                            "(local file only; written even with --no-report, "
                            "nothing is uploaded)")
-    baseline_group = scan.add_mutually_exclusive_group()
-    baseline_group.add_argument("--baseline", metavar="PATH", default=None,
-                                help="Write a checksum-sealed JSON baseline of "
-                                     "this scan's real findings (local only)")
-    baseline_group.add_argument("--since-baseline", metavar="PATH", default=None,
-                                help="Only report findings not present in this "
-                                     "baseline; known findings stay in report "
-                                     "metrics and do not block the gate")
+    scan.add_argument("--comment-output", metavar="PATH", default=None,
+                      help="With --format pr-comment, write the Markdown comment "
+                           "to PATH instead of stdout (no GitHub API call)")
     scan.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS), default=DEFAULT_FAIL_ON,
                       help="Exit 1 when a finding at or above this severity exists "
                            "(default: critical). 'none' disables the findings gate.")
@@ -349,6 +361,11 @@ def main(argv: List[str] = None) -> int:
             print(f"error: SARIF output path is a directory: {sarif_path}",
                   file=sys.stderr)
             return USAGE
+        comment_path = Path(args.comment_output).resolve() if args.comment_output else None
+        if comment_path is not None and comment_path.exists() and comment_path.is_dir():
+            print(f"error: PR comment output path is a directory: {comment_path}",
+                  file=sys.stderr)
+            return USAGE
         baseline_path = Path(args.baseline).resolve() if args.baseline else None
         if baseline_path is not None and baseline_path.exists() and baseline_path.is_dir():
             print(f"error: baseline output path is a directory: {baseline_path}",
@@ -369,8 +386,29 @@ def main(argv: List[str] = None) -> int:
                       "was available for the gate.", file=sys.stderr)
                 return REPORT_FAILED
 
+        since_repo_root = None
+        since_changed: List[str] = []
+        since_prefix = None
+        if args.since is not None:
+            try:
+                since_repo_root, since_changed = changed_files_since(path, args.since)
+            except PRUsageError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                print(f"  exit {USAGE} means: --since needs a git repository "
+                      "and a valid commit.", file=sys.stderr)
+                return USAGE
+            since_prefix = scope_prefix(path, since_repo_root)
+            if not since_changed:
+                print(f"no changed files since {args.since}; no finding will be "
+                      "reported or block the gate", file=sys.stderr)
+
+        # --since always scans from the repo root. git changed paths are
+        # repository-root-relative; joining them onto a sub-directory root is
+        # the known silent-miss bug, so the sub-directory is only a filter.
+        scan_root = since_repo_root or path
         try:
-            result = run_scan(str(path), base=args.base,
+            result = run_scan(str(scan_root),
+                              base=None if args.since is not None else args.base,
                               use_baseline=not args.no_baseline)
         except Exception as exc:  # noqa: BLE001 - a crash must never look like a clean scan
             # Exit 3 exists so an internal failure is distinguishable from
@@ -378,11 +416,19 @@ def main(argv: List[str] = None) -> int:
             print(f"error: scan failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             return SCAN_FAILED
 
+        since_stats = None
+        if args.since is not None:
+            since_stats = apply_since_scope(
+                result, changed=since_changed, repo_root=since_repo_root,
+                sha=args.since, prefix=since_prefix,
+            )
+
         write_error = None
+        comment_error = None
         baseline_error = None
         baseline_written = None
         written: List[Path] = []
-        since_stats = None
+        since_baseline_stats = None
         # Snapshot/filter the REAL findings before any privacy rewrite. The
         # baseline itself stores only digests and a safe relative path.
         if baseline_path is not None:
@@ -394,7 +440,7 @@ def main(argv: List[str] = None) -> int:
             except SignedBaselineError as exc:
                 baseline_error = str(exc)
         if since_document is not None:
-            since_stats = apply_since_baseline(result, since_document, path)
+            since_baseline_stats = apply_since_baseline(result, since_document, path)
 
         # Redact secrets in tool output / messages before ANY output path
         # (terminal summary, JSON on stdout, report files).
@@ -406,7 +452,7 @@ def main(argv: List[str] = None) -> int:
         if not args.include_path:
             # Privacy is ON by default: every string field is sanitized before
             # the terminal summary, the Markdown report and the JSON output.
-            redact_result(result, path)
+            redact_result(result, scan_root)
 
         if not args.no_report:
             try:
@@ -448,8 +494,13 @@ def main(argv: List[str] = None) -> int:
             if baseline_written is not None:
                 print(f"Baseline written: {_display_path(baseline_written)}")
             if since_stats is not None:
-                print(f"Baseline (since): raw {since_stats['raw_findings']}, "
-                      f"known {since_stats['known']}, new {since_stats['new']} "
+                print(f"Since {args.since}: {since_stats['changed_files']} changed "
+                      f"file(s), {since_stats['matched_findings']} finding(s) in "
+                      f"scope, {since_stats['excluded_findings']} excluded")
+            if since_baseline_stats is not None:
+                print(f"Baseline (since): raw {since_baseline_stats['raw_findings']}, "
+                      f"known {since_baseline_stats['known']}, "
+                      f"new {since_baseline_stats['new']} "
                       "(known findings stay in the report; only new ones block)")
 
         # The decision is taken AFTER the reports are on disk: a non-zero exit
@@ -460,6 +511,22 @@ def main(argv: List[str] = None) -> int:
         if args.format == "json":
             # stdout stays machine-readable JSON; the gate goes to stderr.
             print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+            print(f"gate: {decision.label()} (exit {decision.code}) — {decision.reason}",
+                  file=sys.stderr)
+        elif args.format == "pr-comment":
+            # Only the Markdown comment goes to stdout. No progress table, no
+            # report paths and definitely no GitHub API call.
+            comment = render_pr_comment(
+                result, decision, root=scan_root, sha=args.since,
+                since_stats=since_stats,
+            )
+            if comment_path is not None:
+                try:
+                    write_text_files([(comment_path, comment)])
+                except OSError as exc:
+                    comment_error = exc
+            else:
+                print(comment, end="")
             print(f"gate: {decision.label()} (exit {decision.code}) — {decision.reason}",
                   file=sys.stderr)
         else:
@@ -476,6 +543,14 @@ def main(argv: List[str] = None) -> int:
             print(f"error: baseline NOT written: {baseline_error}", file=sys.stderr)
             print(f"  exit {REPORT_FAILED} means: the scan completed but the "
                   "baseline evidence could not be saved.", file=sys.stderr)
+            return REPORT_FAILED
+        if comment_error is not None:
+            print(f"error: PR comment NOT written: {type(comment_error).__name__}",
+                  file=sys.stderr)
+            if comment_path is not None:
+                print(f"  target: {_display_path(comment_path)}", file=sys.stderr)
+            print(f"  exit {REPORT_FAILED} means: the scan finished but the "
+                  "comment text could not be saved.", file=sys.stderr)
             return REPORT_FAILED
         return decision.code
 
