@@ -31,6 +31,7 @@
 | 13 | [隐私与安全](13-privacy.md) | 哪些信息被脱敏，哪些没有 |
 | 14 | [故障排查](14-troubleshooting.md) | 出现 SKIPPED、ERROR 或异常退出时 |
 | 15 | [项目本地 Baseline](15-baseline.md) | 你的仓库测试里含有已知的假密钥 |
+| 16 | [PR 模式](16-pr-mode.md) | 需要使用 `--since` 与紧凑 PR 评论 |
 
 ## 30 秒上手
 

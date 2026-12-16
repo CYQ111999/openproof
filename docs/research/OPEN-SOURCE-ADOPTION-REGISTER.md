@@ -204,3 +204,22 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 维护成本 | 上游升级不影响本实现；本仓库维护 `openproof-signed-baseline/1` schema 与测试。若未来格式变更需显式 version bump + 迁移策略。 |
 | NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/signed_baseline.py` 模块 docstring 与 README/docs 中。 |
 | 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |
+
+---
+
+## 14. v0.2.0 PR 模式采用登记（2026-12-16）
+
+按 R4 许可与归属逐案登记。本轮只借结构化流水线思想，未复制上游源码，不追加
+上游 NOTICE 文件；记录来源以便追溯。
+
+| 字段 | 登记内容 |
+|---|---|
+| 来源仓库 / commit / 采集日期 | https://github.com/reviewdog/reviewdog · `427d41c9e7e86c439adfdc7ae115d4164089e035`（master，2026-12-16）· 采集 2026-12-16 [A] |
+| 许可证 | **MIT**（仓库根 `LICENSE` 原文 `MIT License`，版权行 `Copyright (c) 2016 haya14busa`）[A] |
+| 技术方案 | PR 扫描按 diff 限定范围，再把真实 finding 渲染成结构化评论，并由显式 fail level 决定门禁结论，而不是把多步语义塞进一个退出码。 |
+| 具体参考文件 | `diff.go`（git diff 结果解析的边界划分）；`comment.go`（comment 作为独立输出通道）；`fail_level.go`（`FailLevel` 枚举与 `ShouldFail(severity)` 的阈值判定向）[A] |
+| 复制程度 | **仅思想**：OpenProof 的 `pr_mode.py` 用标准库 `subprocess`/`Path` 独立实现 `--since` 变更集与 Markdown 渲染；`exit_codes.evaluate()` 仍是既有阈值门禁。字段名、schema、渲染文本与上游均不同，无逐行复制。 |
+| 依赖与安全风险 | 零新增依赖；未安装/未 vendoring 上游包，不执行其代码。评论只含真实 finding 的严重度、规则、相对 `file:line` 与脱敏消息；路径与密钥再过一层隐私/脱敏，即便 `--include-path` 也不输出绝对路径或密钥字面量。不调用 GitHub API、不发评论。 |
+| 维护成本 | 上游升级不影响本实现；本仓库维护 `--since` 的 git 命令契约与 PR 评论文本。若未来格式变更需显式文档更新与测试跟进。 |
+| NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/pr_mode.py` 模块 docstring 与 README/docs 中。 |
+| 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |

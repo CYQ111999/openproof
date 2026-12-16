@@ -32,9 +32,11 @@ openproof scan [path] [options]
 
 | 选项 | 取值 / 默认值 | 作用 |
 |---|---|---|
-| `--base BASE` | 无 | 与分支、tag 或 SHA 比较（`git diff BASE...HEAD`）。无法解析的 ref 会记录进报告，改用工作区。以 `-` 开头的 ref 会被拒绝。 |
-| `--format {text,json}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。两种模式都会写报告文件。 |
+| `--base BASE` | 无 | 与分支、tag 或 SHA 比较（`git diff BASE...HEAD`）。无法解析的 ref 会记录进报告，改用工作区。以 `-` 开头的 ref 会被拒绝。与 `--since`、`--baseline`、`--since-baseline` 互斥。 |
+| `--since SHA` | 无 | PR 模式。用标准库 `subprocess` 执行 `git diff --name-only SHA`，从 git 仓库根扫描，只保留真实文件路径在变更集合中的发现，并可按位置参数的子目录进一步收窄。无变更 → 退出 `0` 且 stderr 输出 `no changed files since SHA`；SHA 无效或不是 git 仓库 → 退出 `2`。与 `--base`、`--baseline`、`--since-baseline` 互斥。 |
+| `--format {text,json,pr-comment}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。`pr-comment` 只把紧凑 Markdown 评论写到 stdout（或 `--comment-output`），门禁信息送到 stderr。除非给出 `--no-report`，三种模式都写报告文件。 |
 | `--output OUTPUT` | `.` | 两个报告文件的目录，相对当前工作目录解析。不存在则创建。若已存在且是文件 → 退出 `2`。 |
+| `--comment-output PATH` | 无 | 配合 `--format pr-comment`，把 Markdown 评论写到本地文件（与报告同一套分阶段原子写）而不是 stdout。不调用 GitHub API。若 `PATH` 是已存在目录 → 退出 `2`；写入失败 → 退出 `5`。 |
 | `--no-report` | 关闭 | 不写报告文件。此时 `--output` 被忽略。 |
 | `--sarif PATH` | 无 | 同时把同一批发现写成 `PATH` 处的 SARIF 2.1.0 JSON 文件（仅本地文件，不上传）。自动创建父目录。即使配合 `--no-report` 也会写入。路径隐私遵循 `--include-path`；干净扫描输出 `results: []`。若 `PATH` 是已存在目录 → 退出 `2`；写入失败退出 `5`。 |
 | `--baseline PATH` | 无 | 将本次扫描的真实发现写入带校验和的本地 JSON 快照。每条记录含稳定的 SHA-256 `id`，由规范化规则、安全相对路径、行号、严重度、命中行内容摘要组成。默认不含密钥字面量或绝对路径；`--include-path` 写入绝对文件路径，但 `id` 仍用相对路径。写入失败退出 `5` 且不留半截文件。与 `--since-baseline` 互斥（同时给出 → 退出 `2`），`PATH` 不得是已存在目录（退出 `2`）。 |
@@ -52,10 +54,10 @@ openproof scan [path] [options]
 |---|---|
 | `0` | 扫描完成，没有内容达到阻断阈值 |
 | `1` | 扫描完成，至少一项发现达到阈值 |
-| `2` | 用法错误：参数错误、路径缺失、路径不是目录、`--output` 是文件、`--sarif` 是目录、baseline 路径是目录，或同时给出两个 baseline 参数 |
+| `2` | 用法错误：参数错误、路径缺失、路径不是目录、`--output` 是文件、`--sarif` / `--comment-output` 是目录、baseline 路径是目录、互斥的比较类参数被组合使用、`--since` 不在 git 仓库中，或 `--since SHA` 不是有效 commit |
 | `3` | 扫描本身失败（内部错误） |
 | `4` | 审计无法确认安全（某项检查 `ERROR`、`FAIL` 但无发现，或配合 `--fail-on-incomplete` 时出现跳过的检查） |
-| `5` | 扫描完成但报告（或 SARIF/baseline 文件）无法写入；或扫描前 `--since-baseline` 校验失败 |
+| `5` | 扫描完成但报告（或 SARIF/baseline/PR 评论文件）无法写入；或扫描前 `--since-baseline` 校验失败 |
 
 优先级：`2` → `5`（baseline 校验，扫描前）→ `3` → `5`（写文件）→ `1` → `4` → `0`。
 
@@ -65,6 +67,7 @@ openproof scan [path] [options]
 |---|---|---|
 | `text` | 进度表、报告路径、门禁结论 | 警告、错误、报告写入失败 |
 | `json` | **一个** JSON 文档，别无他物 | 门禁行、警告、错误 |
+| `pr-comment` | 只有 Markdown 评论（默认 stdout；`--comment-output` 时为空） | `no changed files` 提示、门禁行、警告、错误 |
 
 这意味着 `openproof scan . --format json --no-report | jq .` 始终能解析，
 即使退出码是 `1`、`4` 或 `5`。
@@ -85,6 +88,10 @@ openproof scan . --sarif reports/openproof.sarif
 openproof scan . --no-report --sarif reports/openproof.sarif
 openproof scan . --baseline openproof-baseline.json
 openproof scan . --since-baseline openproof-baseline.json
+openproof scan . --since "$BASE_SHA" --fail-on high
+openproof scan . --since "$BASE_SHA" --format pr-comment --no-report
+openproof scan . --since "$BASE_SHA" --format pr-comment \
+  --comment-output pr-comment.md --no-report
 ```
 
 典型两步用法：
@@ -93,6 +100,10 @@ openproof scan . --since-baseline openproof-baseline.json
 openproof scan . --baseline openproof-baseline.json
 openproof scan . --since-baseline openproof-baseline.json
 ```
+
+`--since SHA`、`--base BASE`、`--baseline PATH` 与 `--since-baseline PATH` 互斥：它们
+回答的都是"和什么比较"。PR 评论渲染与子目录安全性说明见
+[16-pr-mode.md](16-pr-mode.md)。
 
 ## 11.8 作为库使用
 

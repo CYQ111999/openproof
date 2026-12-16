@@ -32,9 +32,11 @@ openproof scan [path] [options]
 
 | Option | Values / default | Effect |
 |---|---|---|
-| `--base BASE` | none | Compare against a branch, tag or SHA (`git diff BASE...HEAD`). An unresolvable ref is recorded in the report and the working tree is used instead. A ref starting with `-` is rejected. |
-| `--format {text,json}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. Report files are written in both modes. |
+| `--base BASE` | none | Compare against a branch, tag or SHA (`git diff BASE...HEAD`). An unresolvable ref is recorded in the report and the working tree is used instead. A ref starting with `-` is rejected. Mutually exclusive with `--since`, `--baseline` and `--since-baseline`. |
+| `--since SHA` | none | PR mode. Runs `git diff --name-only SHA` via stdlib `subprocess`, scans the git repository root, and keeps only findings whose real file path is changed, optionally narrowed to the positional sub-directory. No changed files → exit `0` with `no changed files since SHA` on stderr; invalid SHA / non-git directory → exit `2`. Mutually exclusive with `--base`, `--baseline` and `--since-baseline`. |
+| `--format {text,json,pr-comment}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. `pr-comment` prints only a compact Markdown comment on stdout (or to `--comment-output`) and sends the gate line to stderr. Report files are written in all modes unless `--no-report` is given. |
 | `--output OUTPUT` | `.` | Directory for the two report files, resolved against the current working directory. Created if missing. If it exists and is a file → exit `2`. |
+| `--comment-output PATH` | none | With `--format pr-comment`, write the Markdown comment to this local file (staged/atomic, same writer as reports) instead of stdout. No GitHub API call. An existing directory → exit `2`; a write failure → exit `5`. |
 | `--no-report` | off | Do not write report files. `--output` is then ignored. |
 | `--sarif PATH` | none | Also write the same findings as a SARIF 2.1.0 JSON file at `PATH` (local file only; nothing is uploaded). Parent directories are created. Written even with `--no-report`. Path privacy follows `--include-path`; a clean scan emits `results: []`. If `PATH` is an existing directory → exit `2`; a write failure exits `5`. |
 | `--baseline PATH` | none | Write a local, checksum-sealed JSON snapshot of this scan's real findings. Each row has a stable SHA-256 `id` from canonical rule, safe relative path, line, severity and the digest of the exact source line. No secret literal or absolute path by default; `--include-path` writes the absolute file path but the `id` stays relative. A write failure exits `5` and leaves no partial file. Mutually exclusive with `--since-baseline` (both together → exit `2`), and `PATH` must not be an existing directory (exit `2`). |
@@ -52,10 +54,10 @@ Unknown options and invalid values are rejected by argparse with exit `2`.
 |---|---|
 | `0` | scan completed, nothing reached the blocking threshold |
 | `1` | scan completed, at least one finding reached the threshold |
-| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file, `--sarif` is a directory, a baseline path is a directory, or both baseline flags are used |
+| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file, `--sarif` / `--comment-output` is a directory, a baseline path is a directory, mutually exclusive history flags are combined, `--since` is not a git repository, or `--since SHA` is not a valid commit |
 | `3` | the scan itself failed (internal error) |
 | `4` | the audit could not confirm safety (a check `ERROR`, a `FAIL` with no finding, or skipped checks with `--fail-on-incomplete`) |
-| `5` | the scan finished but the reports (SARIF or baseline file) could not be written, **or** `--since-baseline` could not be verified before the scan |
+| `5` | the scan finished but the reports (SARIF, baseline file or PR comment file) could not be written, **or** `--since-baseline` could not be verified before the scan |
 
 Precedence: `2` → `5` (baseline verification, before scanning) → `3` → `5` (file writing) → `1` → `4` → `0`.
 
@@ -65,6 +67,7 @@ Precedence: `2` → `5` (baseline verification, before scanning) → `3` → `5`
 |---|---|---|
 | `text` | progress table, report paths, gate verdict | warnings, errors, report-write failure |
 | `json` | **one** JSON document, nothing else | gate line, warnings, errors |
+| `pr-comment` | **only** the Markdown PR comment (empty if `--comment-output` is used) | gate line, `no changed files` notice, warnings, errors |
 
 This means `openproof scan . --format json --no-report | jq .` always parses,
 including when the exit code is `1`, `4` or `5`.
@@ -85,6 +88,10 @@ openproof scan . --sarif reports/openproof.sarif
 openproof scan . --no-report --sarif reports/openproof.sarif
 openproof scan . --baseline openproof-baseline.json
 openproof scan . --since-baseline openproof-baseline.json
+openproof scan . --since HEAD~1 --fail-on high
+openproof scan . --since HEAD~1 --format pr-comment --no-report
+openproof scan . --since HEAD~1 --format pr-comment \
+  --comment-output pr-comment.md --no-report
 ```
 
 A typical two-run workflow is:
@@ -93,6 +100,11 @@ A typical two-run workflow is:
 openproof scan . --baseline openproof-baseline.json       # accept current findings
 openproof scan . --since-baseline openproof-baseline.json  # gate on new findings
 ```
+
+`--since SHA`, `--base BASE`, `--baseline PATH` and `--since-baseline PATH` are
+mutually exclusive: they are all "what do we compare against" decisions. For PR
+comment rendering and the sub-directory safety rationale, see
+[16-pr-mode.md](16-pr-mode.md).
 
 ## 11.8 Library use
 

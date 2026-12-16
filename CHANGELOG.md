@@ -55,6 +55,25 @@ All notable changes to OpenProof are documented here. The format follows
   tests). README (EN/ZH), CLI reference (EN/ZH) and the adoption register §13
   document usage and attribution. Inspired by Yelp/detect-secrets
   (Apache-2.0) hash-based finding identity; no upstream source was copied.
+- **PR mode (`--since SHA` / `--format pr-comment`).** `--since` obtains changed
+  files with a read-only stdlib `git diff --name-only SHA` call, scans the git
+  repository root (so repo-root-relative git paths are never joined onto a
+  sub-directory root), and lets only findings in those files reach the gate.
+  A positional sub-directory narrows the changed set but never becomes the scan
+  root, so the known sub-directory silent-miss defect is avoided, not
+  reproduced. No changed files exits `0` with a clear stderr notice; an invalid
+  commit or non-git directory exits `2`. `--since` is mutually exclusive with
+  `--base`, `--baseline` and `--since-baseline`; without it, behavior is
+  unchanged. `--format pr-comment` renders the same real findings as compact
+  Markdown (severity icon / rule / `file:line` / redacted message / gate
+  verdict) or a non-empty `✅ no new findings.` comment. It reuses existing
+  secret and path redaction even with `--include-path`, writes only to stdout
+  or `--comment-output PATH`, and makes no GitHub API call, workflow or posted
+  comment. Added `tests/test_pr_mode.py` (11 real-git-fixture tests, 3
+  subtests). README (EN/ZH), CLI reference (EN/ZH), new PR mode guides (EN/ZH)
+  and the adoption register §14 document usage and attribution. The
+  diff → comment → fail-level structure borrows from reviewdog/reviewdog
+  (MIT); no upstream source was copied.
 
 ## [0.1.0rc1] - 2026-12-10
 
@@ -243,6 +262,19 @@ OpenProof 的所有重要变更都记录于此。格式遵循
   对应、隐私、干净扫描、失败回滚与严重度映射。README（中英）、CLI 参考
   （中英）和 CI/CD 指南说明如何在本地生成并由用户自行交给 GitHub code
   scanning。ROADMAP v0.2.0 第 2 项标记完成。
+- **PR 模式（`--since SHA` / `--format pr-comment`）。** `--since` 用只读的标准库
+  `git diff --name-only SHA` 获取变更文件，从 git 仓库根扫描（避免把"相对仓库根"
+  的 git 路径再次拼到子目录扫描根），只让这些文件中的发现进入门禁。位置参数若是
+  子目录，只收窄变更集合，绝不作为扫描根，因此已知的子目录静默漏报被规避而非
+  复现。无变更退出 `0` 并在 stderr 明确提示；无效 commit 或非 git 目录退出 `2`。
+  `--since` 与 `--base`、`--baseline`、`--since-baseline` 互斥；不传时行为不变。
+  `--format pr-comment` 把同一批真实发现渲染成紧凑 Markdown（严重度图标 / 规则 /
+  `file:line` / 脱敏消息 / 门禁结论），干净时输出非空 `✅ no new findings.` 评论。
+  即使加 `--include-path` 也复用既有密钥与路径脱敏；只写 stdout 或
+  `--comment-output PATH`，不调用 GitHub API、不写 workflow、不发评论。新增
+  `tests/test_pr_mode.py`（11 项真实 git 夹具测试，3 项 subtest）。README（中英）、
+  CLI 参考（中英）、新增 PR 模式指南（中英）与采用登记册 §14 说明用法与归属。
+  diff → comment → fail-level 结构借鉴 reviewdog/reviewdog（MIT），未复制源码。
 
 ## [0.1.0rc1] - 2026-12-10
 

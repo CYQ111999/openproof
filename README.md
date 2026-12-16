@@ -65,6 +65,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
 11. [Exit Codes](#11-exit-codes)
 12. [Git Diff](#12-git-diff)
 13. [Baseline](#13-baseline)
+    - [13.1 PR mode (`--since` / `--format pr-comment`)](#131-pr-mode---since----format-pr-comment)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -312,6 +313,16 @@ openproof scan . --since-baseline openproof-baseline.json
 
 # also write the same findings as a SARIF 2.1.0 file (local only, no upload)
 openproof scan . --sarif reports/openproof.sarif
+
+# PR mode: gate only on findings in files changed since a commit
+openproof scan . --since "$BASE_SHA" --fail-on high
+
+# render the same scan as a compact Markdown PR comment (stdout only)
+openproof scan . --since "$BASE_SHA" --format pr-comment --no-report
+
+# write that comment to a local file instead; no GitHub API is called
+openproof scan . --since "$BASE_SHA" --format pr-comment \
+  --comment-output pr-comment.md --no-report
 ```
 
 Every flag above is verified against `openproof scan --help`. See the
@@ -534,6 +545,52 @@ Baseline writes use the same staged/atomic report writer as the other outputs.
 The design borrows the hash-based finding identity idea from Yelp/detect-secrets
 (Apache-2.0); no upstream source was copied. See the
 [adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §13.
+
+#### 13.1 PR mode (`--since` / `--format pr-comment`)
+
+`openproof scan . --since <sha>` is a **PR-scoped** scan. It obtains changed
+files with stdlib `subprocess` running `git diff --name-only <sha>`, scans the
+**git repository root**, and lets only findings from those files reach the
+gate. Scanning the repo root is deliberate: git paths are repo-root-relative,
+so joining them onto a sub-directory scan root is the known silent-miss bug.
+Passing a sub-directory positional path only narrows the changed set; it never
+becomes the scan root. Scanning full source and filtering afterwards was chosen
+over a hand-built "scan only these files" path so the existing discovery,
+redaction and report pipeline stay unchanged and cannot miss a real changed
+file because of path rebasing.
+
+- No changed files → exit `0`, `no changed files since <sha>` on stderr.
+- Invalid/non-commit `<sha>` or a non-git directory → exit `2` with the reason
+  on stderr; nothing is scanned.
+- `--since` is mutually exclusive with `--base`, `--baseline` and
+  `--since-baseline` (both flags together → exit `2`).
+- Without `--since`, behavior and exit codes are unchanged.
+
+`--format pr-comment` renders the **same real findings** as compact Markdown:
+a title line, one row per finding with severity icon / rule / `file:line` /
+redacted message, then the gate conclusion. It reuses OpenProof's secret and
+path redaction, so it never prints a credential literal or an absolute local
+path, even with `--include-path`. A clean or out-of-scope scan prints a
+non-empty `✅ no new findings.` comment with `Gate: **ALLOW**`. The comment goes
+to stdout by default; `--comment-output PATH` writes it to a local file.
+OpenProof does **not** call the GitHub API, write a workflow, or post a comment;
+posting remains the caller's choice.
+
+```markdown
+## OpenProof PR review — BLOCK (exit 1)
+
+Scope: `--since 9f3ac1d` · 1 changed file(s) · 1 finding(s) in scope.
+Gate threshold: `critical`.
+
+- 🔴 **CRITICAL** `aws_access_key` — `src/app.py:1` — AWS access key id (pattern: aws_access_key)
+
+Gate: **BLOCK** (exit 1) — 1 finding(s) at or above CRITICAL.
+```
+
+The structure borrows the diff → comment → fail-level idea from
+reviewdog/reviewdog (MIT); no upstream source was copied. See the
+[adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §14 and the
+[PR mode guide](docs/user-guide/en/16-pr-mode.md).
 
 ### 14. CI/CD Integration
 
@@ -802,6 +859,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
 11. [退出码](#11-退出码)
 12. [Git Diff](#12-git-diff)
 13. [Baseline](#13-baseline)
+    - [13.1 PR 模式（`--since` / `--format pr-comment`）](#131-pr-模式since--format-pr-comment)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1032,6 +1090,16 @@ openproof scan . --since-baseline openproof-baseline.json
 
 # 同时把同一批发现写成 SARIF 2.1.0 文件（仅本地，不上传）
 openproof scan . --sarif reports/openproof.sarif
+
+# PR 模式：只让指定提交之后变更文件中的发现进入门禁
+openproof scan . --since "$BASE_SHA" --fail-on high
+
+# 把同一次扫描渲染成紧凑 Markdown PR 评论（仅 stdout）
+openproof scan . --since "$BASE_SHA" --format pr-comment --no-report
+
+# 把评论写到本地文件；不会调用 GitHub API
+openproof scan . --since "$BASE_SHA" --format pr-comment \
+  --comment-output pr-comment.md --no-report
 ```
 
 上面每个参数都对照过 `openproof scan --help`。默认值见
@@ -1232,6 +1300,45 @@ openproof scan . --since-baseline openproof-baseline.json --output reports
 回退。baseline 写入沿用其他报告的分阶段原子写。该设计借鉴
 Yelp/detect-secrets（Apache-2.0）的哈希身份思想，未复制上游源码；见
 [采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §13。
+
+#### 13.1 PR 模式（`--since` / `--format pr-comment`）
+
+`openproof scan . --since <sha>` 是 **PR 范围**扫描：用标准库 `subprocess`
+执行 `git diff --name-only <sha>` 获取变更文件，从 **git 仓库根**扫描，并只让
+这些文件中的发现进入门禁。选择仓库根是刻意的：git 返回的变更路径相对仓库根；
+若再拼到子目录扫描根上，就是已知的静默漏报缺陷。位置参数若是子目录，只用于
+缩小变更集合，绝不作为扫描根。这里选择"全量扫描后按真实文件路径过滤"，而非
+另造一套"只扫描指定文件"的走法，是为了不改动既有发现/脱敏/报告管线，也避免
+路径重定位带来的漏报。
+
+- 无变更文件 → 退出 `0`，stderr 明确输出 `no changed files since <sha>`。
+- `<sha>` 无效、不是 commit，或当前目录不是 git 仓库 → 退出 `2` 并在 stderr
+  说明原因，不执行扫描。
+- `--since` 与 `--base`、`--baseline`、`--since-baseline` 互斥（同时传入退出 `2`）。
+- 不传 `--since` 时行为、退出码与报告结构完全不变。
+
+`--format pr-comment` 把**同一批真实发现**渲染成紧凑 Markdown：标题行 + 每条
+发现的严重度图标 / 规则 / `file:line` / 脱敏消息 + 门禁结论。它复用已有密钥与
+路径脱敏，即使使用 `--include-path` 也不会输出密钥字面量或本机绝对路径。
+干净或无范围内发现时输出非空的 `✅ no new findings.` 评论，并写明
+`Gate: **ALLOW**`。评论默认写到 stdout；`--comment-output PATH` 写到本地文件。
+OpenProof **不调用** GitHub API、不写 workflow、不自动发评论；是否外发由调用方
+决定。
+
+```markdown
+## OpenProof PR review — BLOCK (exit 1)
+
+Scope: `--since 9f3ac1d` · 1 changed file(s) · 1 finding(s) in scope.
+Gate threshold: `critical`.
+
+- 🔴 **CRITICAL** `aws_access_key` — `src/app.py:1` — AWS access key id (pattern: aws_access_key)
+
+Gate: **BLOCK** (exit 1) — 1 finding(s) at or above CRITICAL.
+```
+
+该结构借鉴 reviewdog/reviewdog（MIT）的 diff → comment → fail-level 思想；未复制
+上游源码。见[采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §14
+和[PR 模式指南](docs/user-guide/zh/16-pr-mode.md)。
 
 ### 14. CI/CD 集成
 
