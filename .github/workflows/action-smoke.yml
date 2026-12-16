@@ -89,9 +89,10 @@ jobs:
           SARIF: ${{ steps.finding.outputs['sarif-report'] }}
         run: |
           set -eo pipefail
-          test "$OUTCOME" = "failure"
-          test "$EXIT" = "1"
-          "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); r=d["runs"][0]["results"]; assert r, "missing real finding"; assert any(x["level"] == "error" and "aws_access_key" in x["ruleId"] for x in r), r; print("b) finding: step exit 1, SARIF level=error rule=" + r[0]["ruleId"])' "$SARIF"
+          dbg="OUTCOME=$OUTCOME EXIT=$EXIT SARIF=$SARIF"
+          test "$OUTCOME" = "failure" || { echo "::error::b) $dbg; outcome != failure"; exit 1; }
+          test "$EXIT" = "1" || { echo "::error::b) $dbg; exit code != 1"; exit 1; }
+          "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); r=d["runs"][0]["results"]; assert r, "missing real finding"; assert any(x["level"] == "error" and "aws_access_key" in x["ruleId"] for x in r), r; print("b) finding: step exit 1, SARIF level=error rule=" + r[0]["ruleId"])' "$SARIF" || { echo "::error::b) $dbg; SARIF assertion failed"; exit 1; }
 
       # c) Default privacy: no absolute workspace path and no secret literal.
       - name: "c) privacy scan through uses: ./ (default include-path=false)"

@@ -77,6 +77,10 @@ runs:
     - name: Run OpenProof scan
       id: scan
       shell: bash
+      # A failed composite step can make its step outputs unavailable to the
+      # action's output expressions. Let this step finish so exit-code and the
+      # report paths are always published, then re-throw the code below.
+      continue-on-error: true
       env:
         OP_PYTHON: ${{ steps.python.outputs.python }}
         INPUT_PATH: ${{ inputs.path }}
@@ -113,4 +117,14 @@ runs:
         rc=$?
         set -e
         echo "exit-code=${rc}" >> "$GITHUB_OUTPUT"
+        echo "OpenProof exit code: ${rc}"
+
+    - name: Propagate OpenProof exit code
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.scan.outputs['exit-code'] }}
+      run: |
+        set -eo pipefail
+        rc="${EXIT_CODE:-3}"
+        echo "OpenProof gate result: ${rc}"
         exit "$rc"
