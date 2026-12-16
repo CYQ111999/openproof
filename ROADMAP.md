@@ -36,12 +36,12 @@
 
 ## Next (v0.2.0) — highest value first
 
-- [ ] **GitHub Actions integration.** Implemented as `action.yml` (composite,
-      no dependencies): wraps `run.py scan` with CLI exit codes intact, exposes
-      JSON/Markdown/SARIF paths, and smoke-tests on GitHub-hosted Ubuntu and
-      Windows runners via `.github/workflows/action-smoke.yml`. Uploading is
-      deliberately **not** part of the action; handoff to code scanning stays
-      in the user's workflow. Check box only after the smoke CI run is green.
+- [x] **GitHub Actions integration.** `action.yml` (composite, no dependencies)
+      wraps `run.py scan` with CLI exit codes intact and exposes JSON/Markdown/
+      SARIF paths. `.github/workflows/action-smoke.yml` passes on GitHub-hosted
+      Ubuntu and Windows runners (run 49758458938). Uploading is deliberately
+      **not** part of the action; handoff to code scanning stays in the user's
+      workflow.
 - [x] **SARIF output.** `openproof scan --sarif PATH` writes SARIF 2.1.0 JSON
       locally from the same real findings as the JSON report (rules
       de-duplicated, severities mapped honestly, default path privacy, clean
@@ -108,11 +108,11 @@
 
 ## 下一步（v0.2.0）—— 价值从高到低
 
-- [ ] **GitHub Actions 集成。** 已实现 `action.yml`（composite，无额外依赖）：
-      封装 `run.py scan`，保持 CLI 退出码语义，输出 JSON/Markdown/SARIF 文件路径，
-      并通过 `.github/workflows/action-smoke.yml` 在 GitHub 官方 Ubuntu 与 Windows
-      runner 上真跑 smoke。上传刻意不属于 action；交给 code scanning 仍由用户自己的
-      workflow 完成。待 smoke CI 全绿后再勾选此项。
+- [x] **GitHub Actions 集成。** `action.yml`（composite，无额外依赖）封装
+      `run.py scan`，保持 CLI 退出码语义并输出 JSON/Markdown/SARIF 文件路径；
+      `.github/workflows/action-smoke.yml` 在 GitHub 官方 Ubuntu 与 Windows runner
+      上真跑通过（run 49758458938）。上传刻意不属于 action；交给 code scanning
+      仍由用户自己的 workflow 完成。
 - [x] **SARIF 输出。** `openproof scan --sarif PATH` 从与 JSON 报告相同的
       真实发现生成本地 SARIF 2.1.0 JSON（规则去重、严重度如实映射、默认
       路径隐私、干净扫描输出 `results: []`）。把本地文件交给 GitHub code scanning
