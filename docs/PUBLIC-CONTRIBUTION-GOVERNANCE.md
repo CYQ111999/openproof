@@ -40,10 +40,14 @@ it does not change the technical contracts in `docs/schema.md`.
 - **R3 No fabricated results.** `SKIPPED`/`ERROR` are never `PASS`. No fake PASS,
   fake connection, fake session, fake evidence, fake health status. Missing
   capability → `SKIPPED` with the real reason.
-- **R4 Licence and attribution.** OpenProof stays Apache-2.0. No code may be
-  copied from copy-restricted projects (n8n, Dify, PyMuPDF, ELv2/AGPL projects,
-  MinerU, Marker); ideas only. Contributors declare they have the right to
-  submit the contribution and that it contains no such prohibited code.
+- **R4 Licence and attribution.** OpenProof stays Apache-2.0 (a published
+  commitment). Reading and referencing source code from high-star repositories
+  is permitted. Reusing code is permitted case by case: record source URL,
+  commit, SPDX licence and copied files in the adoption register, retain
+  upstream copyright/licence notices, and satisfy the source licence's
+  conditions (for ELv2: no hosted/managed service, mark modifications, keep
+  notices). Contributors declare they have the right to submit and that the
+  provenance of reused code is recorded.
 - **R5 Privacy.** No chat content is stored. Self-reported client identity is
   labelled as such. Report paths are redacted; credentials are never pasted.
 - **R6 Install paths.** All venvs, dependency caches and browser binaries go
@@ -121,9 +125,11 @@ osv-scanner（Google）、gitleaks 治理实践的独立调研。维护者与外
 - **R2 内核只复用不改**：§2 只读模块清单不接受外部改动；契约、schema、退出码只增不改。
 - **R3 无假数据**：`SKIPPED`/`ERROR` 绝不是 `PASS`；不造假 PASS/连接/会话/证据/健康状态；
   能力缺失即 `SKIPPED` + 真实原因。
-- **R4 许可与归属**：OpenProof 保持 Apache-2.0；禁止复制复制受限项目源码
-  （n8n、Dify、PyMuPDF、ELv2/AGPL 项目、MinerU、Marker），只借思想；
-  贡献者声明有权提交且不含此类代码。
+- **R4 许可与归属**：OpenProof 保持 Apache-2.0（已发布承诺，不因参考项目改许可）；
+  允许阅读、参考高星仓库源码；允许逐案复用代码，但须在采用登记册记录来源
+  URL/commit、SPDX 许可与复用文件，保留上游版权/许可声明，并满足来源许可证
+  条件（ELv2：不得作托管/管理服务、标注修改、保留声明；AGPL/强 copyleft 需
+  评估兼容性与传染性）。贡献者声明有权提交，且复用代码来源已登记。
 - **R5 隐私**：不存聊天正文；自报客户身份如实标注；报告路径脱敏；不粘贴凭据。
 - **R6 安装路径**：venv、依赖缓存、浏览器二进制全部落 D 盘对应位置；
   diff 中不得出现本机绝对路径或凭据。
@@ -138,7 +144,7 @@ osv-scanner（Google）、gitleaks 治理实践的独立调研。维护者与外
    零依赖 diff 检查、内核 diff 检查。
 4. 维护者复核；退出码、schema、报告写入器按 `docs/FINAL-*-REVIEW.md` 更高标准评审。
 5. Squash merge + Conventional Commits（`feat:`/`fix:`/`docs:`/`chore:`/`refactor:`）。
-6. 不要求 CLA；以 PR 内声明替代："我有权提交本贡献，且其中不含 OpenProof 红线禁止许可的代码。"
+6. 不要求 CLA；以 PR 内声明替代："我有权提交本贡献；其中复用代码的来源、许可与归属已在采用登记册如实登记。"
 
 ### 5. AI 辅助贡献
 

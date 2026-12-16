@@ -3,7 +3,8 @@
 建立日期：2026-12-13　证据：[A] LICENSE/源码确认；[B] GitHub API；[C] 推断
 
 > OpenProof 当前许可证：**Apache-2.0**（`LICENSE`，`pyproject.toml`）[A]。
-> **本轮禁止复制第三方代码；下表全部是"借鉴思想/调用工具"，未发生代码复制。**
+> **可阅读、参考高星仓库源码，并允许逐案复用代码；复用须在登记表记录来源/commit/SPDX/复用文件，
+> 保留上游版权与许可声明并满足来源许可证条件（详见 §3）。**
 > 不得因参考项目许可证不同而更改 OpenProof 许可证 [A]。
 
 ---
@@ -16,7 +17,7 @@
 | 许可证 | SPDX 标识；若是 NOASSERTION/自定义需人工法务复核 |
 | 技术方案 | 一句话说明解决什么问题 |
 | 具体参考文件 | 实际读过的路径/函数（可追溯） |
-| 复制程度 | 无 / 仅思想 / 接口参考 / 直接复制（直接复制需单独审批） |
+| 复制程度 | 无 / 仅思想 / 接口参考 / 直接复制（逐案审批 + 登记具体文件与许可证归属） |
 | 依赖与安全风险 | 是否引入运行时/构建依赖；供应链与更新风险 |
 | 维护成本 | 谁维护、升级频率、失效回退 |
 | NOTICE 要求 | Apache-2.0 NOTICE 是否需追加；LGPL/MIT 归属声明位置 |
@@ -38,16 +39,19 @@
 | 8 | ossf/scorecard v5.7.0 | Apache-2.0 | 一检查一测试+注册表模式 | `ARCHITECTURE.md`、`checks/` | 仅思想 | 无依赖 | 低 | 无需 | 已研究（模式参考） |
 | 9 | MCP / modelcontextprotocol/servers | 见仓库 NOASSERTION；SDK 多为 Apache/MIT | STDIO MCP server 作为 Agent 接入 | 官方架构文档、`servers/README.md` | 协议/接口遵循 | 若引入 Python SDK = 新运行时依赖（需授权） | 中 | 依 SDK 许可证 | 待批（阶段三） |
 | 10 | Cursor Agent Plugins 开放标准 | 官方文档 | 打包 rules/skills/hooks/MCP | `https://cursor.com/docs/plugins` | 格式遵循 | 无代码依赖 | 低 | 无 | 待批（阶段三） |
-| 11 | context-mode | ELv2 | setup/repair/doctor、hooks fail-open、证据化基准 | `CONTEXT-MODE-STUDY.md`（已有报告） | 仅思想 | **ELv2 限制商业使用，禁止复制代码** | 中 | 不适用 | 已研究（思想参考） |
+| 11 | context-mode | ELv2 | setup/repair/doctor、hooks fail-open、证据化基准 | `CONTEXT-MODE-STUDY.md`（已有报告） | 参考/可逐案复用 | ELv2 允许 use/copy/modify/distribute/商用；禁托管服务、须留声明+标注修改；不得改 OpenProof 许可 | 中 | 复用则保留 ELv2 声明并标注修改 | 已研究（2026-12-16 放宽，可逐案复用） |
 | 12 | aider / continue | Apache-2.0 | RepoMap / ContextRetrieval 思路对比 | `aider/repomap.py`、`continue/core/autocomplete/context/` | 仅思想 | aider 停滞；continue 为 TS 栈 | 中-高 | 无需 | 储备，不直接采用 |
 
 ---
 
 ## 3. 合规红线
 
-- **直接复制代码**：本轮禁止；未来任何直接复制需单独审批并在本表记录具体文件与许可证归属。
-- **LGPL-2.1（semgrep/opengrep）**：仅参考思想不采用代码；若未来链接其库需法务复核。
-- **ELv2（context-mode）**：不复制任何代码；只借鉴产品设计思想（setup 备份/回滚、doctor、基准证据化）。
+- **阅读与参考**：允许阅读、分析任何高星仓库源码作为设计参考（含 ELv2/AGPL 等项目）。
+- **逐案复用代码**：允许复用，须单独审批并在本表记录来源 URL/commit、SPDX 许可、具体复用文件、
+  保留上游版权/许可声明；满足来源许可证附加条件（见下）。不因复用更改 OpenProof 的 Apache-2.0 许可。
+- **LGPL-2.1（semgrep/opengrep）**：链接其库需法务复核（copyleft 传染性）；复制其代码同样须逐案评估。
+- **ELv2（context-mode）**：允许复用；须遵守三条限制——不得作为托管/管理服务向第三方提供、
+  不得绕过 license key 或移除其保护功能、不得删改版权/许可声明，且修改版须显著标注已修改。
 - **NOASSERTION（MCP servers 仓库）**：其官方声明"参考实现非生产级"，不得直接用于生产。
 - **Apache-2.0（OpenProof）**：若采用 Apache 项目代码，需在 NOTICE 中保留归属声明。
 
