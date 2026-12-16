@@ -38,24 +38,29 @@ jobs:
 
       # Fixtures are generated at runtime: no synthetic secret is committed.
       # Directory names contain spaces on purpose (quoting smoke check).
+      # Keep them OUTSIDE the checkout: a nested directory inside a git repo
+      # makes the scanner resolve repo-root-relative changed paths against the
+      # subdirectory, which would hide the fixture's finding (pre-existing
+      # scanner behaviour, out of scope for this action smoke test).
       - name: Create clean and finding fixtures
         shell: bash
         run: |
           set -eo pipefail
-          base=".openproof-smoke fixtures"
+          base="${RUNNER_TEMP}/openproof action smoke fixtures"
           rm -rf "$base"
           mkdir -p "$base/clean project/src" "$base/finding project/src"
           printf 'value = 1 + 1\n' > "$base/clean project/src/app.py"
           printf 'AWS_KEY = "AKIAABCDEFGHIJKLMNOP"\n' > "$base/finding project/src/app.py"
+          echo "SMOKE_BASE=$base" >> "$GITHUB_ENV"
 
       # a) Clean fixture: gate allows, SARIF is valid and empty.
       - name: "a) clean scan through uses: ./"
         id: clean
         uses: ./
         with:
-          path: ".openproof-smoke fixtures/clean project"
+          path: "${{ env.SMOKE_BASE }}/clean project"
           fail-on: critical
-          output: ".openproof-smoke fixtures/clean reports"
+          output: "${{ env.SMOKE_BASE }}/clean reports"
 
       - name: Assert a) exit 0 and clean SARIF
         shell: bash
@@ -76,9 +81,9 @@ jobs:
         uses: ./
         continue-on-error: true
         with:
-          path: ".openproof-smoke fixtures/finding project"
+          path: "${{ env.SMOKE_BASE }}/finding project"
           fail-on: critical
-          output: ".openproof-smoke fixtures/finding reports"
+          output: "${{ env.SMOKE_BASE }}/finding reports"
 
       - name: Assert b) action failed with the CLI code and SARIF has the real result
         shell: bash
@@ -100,14 +105,15 @@ jobs:
         uses: ./
         continue-on-error: true
         with:
-          path: ".openproof-smoke fixtures/finding project"
-          output: ".openproof-smoke fixtures/privacy reports"
+          path: "${{ env.SMOKE_BASE }}/finding project"
+          output: "${{ env.SMOKE_BASE }}/privacy reports"
 
       - name: Assert c) SARIF leaks no absolute path or secret
         shell: bash
         env:
           PY: ${{ steps.python.outputs.python }}
           SARIF: ${{ steps.privacy.outputs['sarif-report'] }}
+          SMOKE_BASE: ${{ env.SMOKE_BASE }}
         run: |
           set -eo pipefail
-          "$PY" -c 'import sys; from pathlib import Path; t=Path(sys.argv[1]).read_text(encoding="utf-8"); w=sys.argv[2]; needles=[w, w.replace("/", "\\"), "AKIAABCDEFGHIJKLMNOP"]; assert all(n not in t for n in needles), "SARIF leaked a path or secret"; print("c) privacy: no absolute workspace path, no secret literal")' "$SARIF" "$GITHUB_WORKSPACE"
+          "$PY" -c 'import sys; from pathlib import Path; t=Path(sys.argv[1]).read_text(encoding="utf-8"); needles=[x for w in sys.argv[2:] for x in (w, w.replace("/", "\\"))] + ["AKIAABCDEFGHIJKLMNOP"]; assert all(n not in t for n in needles), "SARIF leaked a path or secret"; print("c) privacy: no absolute workspace/fixture path, no secret literal")' "$SARIF" "$GITHUB_WORKSPACE" "$SMOKE_BASE"
