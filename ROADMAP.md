@@ -81,11 +81,18 @@
       targets. 16 real-fixture tests (10 subtests) pass; all six CI jobs passed
       on `77f629d` (runs 49828211857 / 49828211784).
 
+- [x] **Local history and trends.** Explicit `openproof history record|aggregate|clear`
+      turns real scan/batch/explain JSON into redacted local JSONL records and a
+      deterministic `openproof.trends/1.0` aggregate. The bundled React workbench
+      gains a Trends page (no new npm package) for timeline, severity mix, top
+      rules and target comparison; data is local-only and never uploaded.
+      10 real-fixture tests and 8 browser checks pass; all six CI jobs passed on
+      `4d8bce0` (runs 49839344729 / 49839344684).
+
 ## Later (v0.3+)
 
 6. Plugin mechanism for custom analyzers (third-party check modules).
 7. More languages: Rust (clippy), Java (spotbugs), Ruby (brakeman).
-8. sarif-trend dashboard (local HTML) for quality over time.
 
 ## Deferred — presentation & storytelling (after the feature set is stable)
 
@@ -202,11 +209,16 @@
       绝不静默 PASS；阻断发现优先于不完整目标。16 项真实夹具测试（10 个子测试）通过；
       `77f629d` 的 6 个 CI job 全绿（runs 49828211857 / 49828211784）。
 
+- [x] **本地历史与趋势。** 显式 `openproof history record|aggregate|clear` 把真实的
+      scan/batch/explain JSON 转为脱敏本地 JSONL 记录与确定性 `openproof.trends/1.0`
+      聚合文档。随包 React 工作台新增趋势页（不新增 npm 包），展示时间轴、严重度
+      分布、Top 规则与目标对比；数据仅本地、绝不上传。10 项真实夹具测试与 8 项
+      浏览器检查通过；`4d8bce0` 的 6 个 CI job 全绿（runs 49839344729 / 49839344684）。
+
 ## 后续（v0.3+）
 
 6. 插件机制，支持自定义分析器（第三方检查模块）。
 7. 更多语言：Rust（clippy）、Java（spotbugs）、Ruby（brakeman）。
-8. sarif-trend 仪表盘（本地 HTML），展示质量随时间的变化。
 
 ## 延后 —— 展示与传播（待功能集稳定后）
 

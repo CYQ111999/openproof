@@ -908,6 +908,8 @@ Planned work, highest value first (full list in [`ROADMAP.md`](ROADMAP.md)):
    explains rule source, severity basis, evidence, location and suppression.
 7. Multi-project batch scanning: `openproof batch` summarizes explicit local
    targets with bounded concurrency and per-target failure isolation.
+8. Local history and trends: explicit `history record|aggregate` feeds a
+   local-only web page with deterministic findings trends.
 
 Later: plugin mechanism for custom analyzers, more languages (Rust, Java, Ruby).
 
@@ -1744,6 +1746,7 @@ OpenProof 无法保护你免受 `PATH` 上被篡改的分析器影响，报告�
 6. 结果可解释性：`--format explain` 输出稳定 JSON，说明规则来源、严重度依据、
    证据、位置与抑制路径。
 7. 多项目批量扫描：`openproof batch` 以有上限的并发汇总显式本地目标，并逐目标隔离失败。
+8. 本地历史与趋势：显式 `history record|aggregate` 为本地网页提供确定性的发现趋势。
 
 后续：自定义分析器插件机制、更多语言（Rust、Java、Ruby）。
 
