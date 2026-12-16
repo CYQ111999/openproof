@@ -60,8 +60,8 @@ All notable changes to OpenProof are documented here. The format follows
   repository root (so repo-root-relative git paths are never joined onto a
   sub-directory root), and lets only findings in those files reach the gate.
   A positional sub-directory narrows the changed set but never becomes the scan
-  root, so the known sub-directory silent-miss defect is avoided, not
-  reproduced. No changed files exits `0` with a clear stderr notice; an invalid
+  root. The underlying sub-directory path bug is now fixed in the scanner
+  itself (see Fixed below). No changed files exits `0` with a clear stderr notice; an invalid
   commit or non-git directory exits `2`. `--since` is mutually exclusive with
   `--base`, `--baseline` and `--since-baseline`; without it, behavior is
   unchanged. `--format pr-comment` renders the same real findings as compact
@@ -72,8 +72,25 @@ All notable changes to OpenProof are documented here. The format follows
   comment. Added `tests/test_pr_mode.py` (11 real-git-fixture tests, 3
   subtests). README (EN/ZH), CLI reference (EN/ZH), new PR mode guides (EN/ZH)
   and the adoption register §14 document usage and attribution. The
-  diff → comment → fail-level structure borrows from reviewdog/reviewdog
-  (MIT); no upstream source was copied.
+   diff → comment → fail-level structure borrows from reviewdog/reviewdog
+   (MIT); no upstream source was copied.
+
+### Fixed
+
+- **Scanning a git repository sub-directory silently missed real findings.**
+  `git status` / `git diff` report paths relative to the work-tree top level
+  even with `-C <subdir>`; the scanner joined those paths onto the sub-directory
+  scan root a second time, so no bytes were read and the secrets check was
+  `SKIPPED` with exit `0`. Changed paths are now rebased onto the scan root
+  before any check reads them; file metadata is refreshed from the real
+  location, and changed files outside the scan root are excluded explicitly
+  with `git_changes.metrics.out_of_scope_changed_files` instead of being
+  silently dropped. Whole-repository scans are byte-for-byte identical in
+  path semantics, exit codes and schema; reported paths stay relative to the
+  scan root, so default privacy and `--include-path` are unchanged. Added
+  `tests/test_subdir_scan_regression.py` (6 real-git-fixture tests covering
+  the original repro, nested paths with spaces, `--since`, `--baseline`,
+  out-of-scope accounting and whole-repo invariance).
 
 ## [0.1.0rc1] - 2026-12-10
 
@@ -265,8 +282,8 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 - **PR 模式（`--since SHA` / `--format pr-comment`）。** `--since` 用只读的标准库
   `git diff --name-only SHA` 获取变更文件，从 git 仓库根扫描（避免把"相对仓库根"
   的 git 路径再次拼到子目录扫描根），只让这些文件中的发现进入门禁。位置参数若是
-  子目录，只收窄变更集合，绝不作为扫描根，因此已知的子目录静默漏报被规避而非
-  复现。无变更退出 `0` 并在 stderr 明确提示；无效 commit 或非 git 目录退出 `2`。
+  子目录，只收窄变更集合，绝不作为扫描根。底层子目录路径缺陷现已在 scanner 中
+  修复（见下方「修复」）。无变更退出 `0` 并在 stderr 明确提示；无效 commit 或非 git 目录退出 `2`。
   `--since` 与 `--base`、`--baseline`、`--since-baseline` 互斥；不传时行为不变。
   `--format pr-comment` 把同一批真实发现渲染成紧凑 Markdown（严重度图标 / 规则 /
   `file:line` / 脱敏消息 / 门禁结论），干净时输出非空 `✅ no new findings.` 评论。
@@ -275,6 +292,18 @@ OpenProof 的所有重要变更都记录于此。格式遵循
   `tests/test_pr_mode.py`（11 项真实 git 夹具测试，3 项 subtest）。README（中英）、
   CLI 参考（中英）、新增 PR 模式指南（中英）与采用登记册 §14 说明用法与归属。
   diff → comment → fail-level 结构借鉴 reviewdog/reviewdog（MIT），未复制源码。
+
+### 修复
+
+- **扫描 git 仓库子目录时静默漏报真实发现。** `git status` / `git diff` 即使带
+  `-C <子目录>` 也返回相对工作树根的路径；scanner 曾把该路径再次拼到子目录
+  扫描根，导致读不到任何字节，secrets 检查为 `SKIPPED` 且退出 `0`。现在变更
+  路径在任一检查读取前先重定位到扫描根；文件元数据从真实位置刷新；扫描根之外的
+  变更文件通过 `git_changes.metrics.out_of_scope_changed_files` 显式排除并记录，
+  不再静默丢弃。整仓扫描的路径语义、退出码与 schema 零变化；报告路径仍相对扫描根，
+  默认隐私与 `--include-path` 行为不变。新增
+  `tests/test_subdir_scan_regression.py`（6 项真实 git 夹具测试：原始复现、含空格的
+  嵌套路径、`--since`、`--baseline`、越界记录与整仓不变性）。
 
 ## [0.1.0rc1] - 2026-12-10
 

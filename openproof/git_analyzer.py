@@ -44,6 +44,24 @@ def find_repo_root(start: Path) -> Optional[Path]:
     return None
 
 
+def git_toplevel(start: Path) -> Optional[Path]:
+    """Ask git for the work-tree top level of ``start`` (read-only).
+
+    Unlike :func:`find_repo_root`, this also handles worktrees/submodules
+    where ``.git`` is a file rather than a directory. ``git status`` and
+    ``git diff`` emit paths relative to this directory even when invoked with
+    ``-C <subdir>``, so callers that join changed paths onto a scan root need
+    this base to avoid a double-prefix silent miss.
+    """
+    rc, out, _ = _git(start, ["rev-parse", "--show-toplevel"])
+    if rc != 0 or not out.strip():
+        return None
+    try:
+        return Path(_decode_path(out).strip()).resolve()
+    except OSError:  # pragma: no cover - defensive
+        return None
+
+
 def _decode_path(raw: bytes) -> str:
     """Decode a git path with surrogateescape fallback for odd bytes."""
     return raw.decode("utf-8", errors="surrogateescape")

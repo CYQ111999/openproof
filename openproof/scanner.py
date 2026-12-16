@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import List, Optional, Tuple
 
 from . import __version__
 from .models import CheckResult, CheckStatus, FileChange, ScanResult, ToolInfo, utc_now_iso
@@ -179,6 +179,46 @@ def discover_source_files(root: Path) -> List[str]:
     return discover_source_files_detailed(root).files
 
 
+def _map_changed_paths(root: Path, repo_root: Optional[Path],
+                       files: List) -> Tuple[List[str], List[str]]:
+    """Rebase git's repo-root-relative paths onto the scan root.
+
+    ``git status`` / ``git diff`` always report paths relative to the work-tree
+    top level, even when called with ``-C <subdir>``. Every downstream check
+    joins a scan target onto ``root``; passing a repo-relative path unchanged
+    makes a sub-directory scan read a non-existent path and silently miss the
+    finding. Files outside the scan root are excluded explicitly (and returned
+    for the report) rather than being dropped without a trace.
+
+    When ``repo_root == root`` (the normal whole-repository case) this is an
+    identity operation: no metadata, ordering or path is changed.
+    """
+    in_scope = [f.path for f in files if not f.binary]
+    if repo_root is None or repo_root == root:
+        return in_scope, []
+
+    mapped: List[str] = []
+    outside: List[str] = []
+    for fc in files:
+        if fc.binary:
+            continue
+        try:
+            absolute = (repo_root / fc.path).resolve()
+            rel = absolute.relative_to(root).as_posix()
+        except (ValueError, OSError):
+            outside.append(fc.path)
+            continue
+        # git_analyzer sized the file against the scan root before rebasing;
+        # refresh the metadata from the real location.
+        try:
+            fc.size_bytes = absolute.stat().st_size
+        except OSError:
+            fc.size_bytes = 0
+        fc.path = rel
+        mapped.append(rel)
+    return mapped, outside
+
+
 CHECK_ORDER = [
     ("git_changes", "Git Changes Analysis"),
     ("secrets", "Secret Detection"),
@@ -217,7 +257,22 @@ def run_scan(project_path: str, base: str = None,
     )
     result.checks["git_changes"] = git_check
 
-    changed = [f.path for f in git_changes.files if not f.binary]
+    # git status/diff paths are work-tree-root-relative even with `-C subdir`.
+    # Rebase them onto the scan root before any check joins them onto `root`.
+    repo_root = (git_analyzer.git_toplevel(root)
+                 if git_changes.is_repo else None)
+    changed, outside = _map_changed_paths(root, repo_root, git_changes.files)
+    if outside:
+        git_changes.note = (git_changes.note + " " if git_changes.note else "") + (
+            f"{len(outside)} changed file(s) outside the scan root were excluded."
+        )
+        git_check.metrics["files"] = len(changed)
+        git_check.metrics["out_of_scope_changed_files"] = outside
+        git_check.summary = (
+            f"{len(changed)} changed file(s) analyzed; "
+            f"{len(outside)} outside the scan root excluded"
+        )
+        git_check.detail = git_changes.note
 
     # Primary scope = changed files. Fallback = all source files in the project
     # when there is no git repo / no changes (recorded explicitly in the report).
