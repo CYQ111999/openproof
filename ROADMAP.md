@@ -53,8 +53,11 @@
       (known ones stay as `status: known` in report metrics). Default path
       privacy applies; tampering fails closed with exit `5`. All six CI checks
       passed on `a2992fc` (runs 49766540185 / 49766540068).
-- [ ] **Pull Request mode.** `openproof scan --base main` already exists; add
-      a `--since <sha>` and a compact PR comment renderer.
+- [x] **Pull Request mode.** `openproof scan --since <sha>` scans from the git
+      repository root, filters findings to changed files (no sub-directory
+      rebase miss), and `--format pr-comment` renders a redacted Markdown
+      comment locally with no GitHub API call. Real git fixtures pass; all CI
+      and action-smoke jobs passed on `d106b7d` (runs 49784430349 / 49784430536).
 
 ## Later (v0.3+)
 
@@ -82,6 +85,18 @@
       sample JSON/SARIF report excerpt, and a short demo — all generated from
       a real scan. Deferred until the UI above is settled so captures stay
       current.
+- [ ] **Context handoff helper (semi-automatic).** Reduce long-session
+      "context compaction" cost by emitting a self-contained `HANDOFF.md`
+      (commit/sync status, verified-done list, open risks, next task, explicit
+      non-goals) plus a copy-ready prompt for a fresh conversation. Reference
+      ideas (all MIT/Apache-2.0, low-star niche): `rosehgal/handoff`,
+      `who96/claude-code-context-handoff`, `pkmdev-sec/claude-max-context`,
+      `JacksenHu/DevCTX`, `yangchenghan2515/claude-handover` — hook-capture →
+      disk snapshot → new-session inject. **Hard boundary:** one-click
+      *automatic* new-conversation creation requires host hook / session APIs;
+      WorkBuddy exposes none publicly, so only the semi-automatic form is
+      achievable here. Do not claim automatic injection. Revisit if the host
+      adds hooks.
 
 ## Explicit non-goals for MVP
 
@@ -144,8 +159,11 @@
       发现 ID 进入门禁（已知项以 `status: known` 留在报告 metrics）。默认路径
       隐私生效；篡改以退出 `5` 安全失败。`a2992fc` 的六项 CI 检查全绿
       （run 49766540185 / 49766540068）。
-- [ ] **Pull Request 模式。** `openproof scan --base main` 已存在；增加
-      `--since <sha>` 和紧凑的 PR 评论渲染器。
+- [x] **Pull Request 模式。** `openproof scan --since <sha>` 从 git 仓库根扫描，
+      只保留变更文件中的发现（不重定位路径，规避子目录漏报）；`--format
+      pr-comment` 在本地渲染脱敏 Markdown 评论，不调用 GitHub API。真实 git 夹具
+      通过；`d106b7d` 的 CI 与 action-smoke 全部 job 成功（runs 49784430349 /
+      49784430536）。
 
 ## 后续（v0.3+）
 
@@ -167,6 +185,15 @@
 - [ ] **能展示平台真实样貌的仓库宣传文档。** README 与公开文档缺少真实截图和
       端到端演示。目标：真实截取的界面图、模块架构图、样例 JSON/SARIF 报告片段、
       简短 demo——全部来自真实扫描。等上面的界面定型后再做，避免截图过时。
+- [ ] **上下文交接助手（半自动）。** 为降低长对话"上下文整理"消耗，产出自包含
+      的 `HANDOFF.md`（commit/同步状态、已验收清单、未决风险、下一步、本轮边界）
+      + 可直接复制的提示词，用于新开对话继承。参考项目（均 MIT/Apache-2.0、
+      低星细分赛道）：`rosehgal/handoff`、`who96/claude-code-context-handoff`、
+      `pkmdev-sec/claude-max-context`、`JacksenHu/DevCTX`、
+      `yangchenghan2515/claude-handover`——共性为 hook 捕获 → 落盘快照 →
+      新会话注入。**硬边界**：真正"一键自动新建对话"需要宿主的 hook / 会话 API，
+      WorkBuddy 目前未公开提供，因此此处只能做半自动形式；不得声称能自动注入。
+      若宿主后续开放 hook 再重新评估。
 
 ## MVP 明确不做的事
 
