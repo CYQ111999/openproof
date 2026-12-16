@@ -65,6 +65,14 @@
       Real git fixtures (including a real `git commit`) pass; all six CI jobs
       passed on `17cd910` (runs 49817262127 / 49817262051).
 
+- [x] **Result explainability.** `openproof scan --format explain` emits a
+      versioned `openproof.explain/1.0` JSON document built from real findings:
+      rule source, severity basis, redacted evidence, honest location status,
+      verification steps and accurate baseline / `--since` suppression paths.
+      Existing formats, schemas and exit codes are unchanged. Six real-fixture
+      tests pass; all six CI jobs passed on `fe2cdf7` (runs 49822442676 /
+      49822442604).
+
 ## Later (v0.3+)
 
 6. Plugin mechanism for custom analyzers (third-party check modules).
@@ -174,6 +182,12 @@
       因此变更范围、脱敏和退出码与 PR 模式是同一份代码。命中发现即拒绝提交。
       真实 git 夹具（含真实 `git commit`）通过；`17cd910` 的 6 个 CI job 全绿
       （runs 49817262127 / 49817262051）。
+
+- [x] **结果可解释性。** `openproof scan --format explain` 输出带版本的
+      `openproof.explain/1.0` JSON 文档，内容全部来自真实发现：规则来源、严重度依据、
+      脱敏证据、如实的位置状态、核验步骤，以及准确的 baseline / `--since` 抑制路径。
+      现有格式、schema 与退出码均不变。六项真实夹具测试通过；`fe2cdf7` 的 6 个 CI job
+      全绿（runs 49822442676 / 49822442604）。
 
 ## 后续（v0.3+）
 

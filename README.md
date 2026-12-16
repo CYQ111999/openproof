@@ -849,6 +849,8 @@ Planned work, highest value first (full list in [`ROADMAP.md`](ROADMAP.md)):
    baseline for known test secrets already exists — see [§13](#13-baseline)).
 4. PR-comment mode and `--since <sha>`.
 5. Agent verification hook: block a commit when changed files contain findings.
+6. Result explainability: `--format explain` emits a stable JSON document that
+   explains rule source, severity basis, evidence, location and suppression.
 
 Later: plugin mechanism for custom analyzers, more languages (Rust, Java, Ruby),
 multi-project batch scanning.
@@ -1632,6 +1634,8 @@ OpenProof 无法保护你免受 `PATH` 上被篡改的分析器影响，报告�
    已经存在——见 [§13](#13-baseline)）。
 4. PR 评论模式和 `--since <sha>`。
 5. Agent 验证钩子：变更文件命中发现时拒绝提交。
+6. 结果可解释性：`--format explain` 输出稳定 JSON，说明规则来源、严重度依据、
+   证据、位置与抑制路径。
 
 后续：自定义分析器插件机制、更多语言（Rust、Java、Ruby）、多项目批量扫描。
 
