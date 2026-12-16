@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
@@ -76,7 +77,8 @@ EVENT_TYPES = frozenset({
 LEVELS = frozenset({"debug", "info", "warning", "error"})
 
 LOCK_FILENAME = ".events.lock"
-LOCK_ATTEMPTS = 5
+LOCK_TIMEOUT_S = 60.0
+LOCK_POLL_S = 0.002
 
 
 class EventLogError(Exception):
@@ -86,26 +88,47 @@ class EventLogError(Exception):
 @contextmanager
 def _file_lock(lock_path: Path) -> Iterator[None]:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(lock_path, "a+b")
+    deadline = time.monotonic() + LOCK_TIMEOUT_S
+    handle = None
     acquired = False
     try:
-        for _ in range(LOCK_ATTEMPTS):
-            try:
-                if os.name == "nt":
-                    import msvcrt
+        if os.name == "nt":
+            import msvcrt
 
+            # Concurrent open/close churn on the shared lock file can
+            # transiently fail with EACCES on Windows; retry until the same
+            # deadline as lock acquisition.
+            while True:
+                try:
+                    handle = open(lock_path, "a+b")
+                    break
+                except PermissionError as exc:
+                    if time.monotonic() >= deadline:
+                        raise EventLogError(
+                            f"could not open lock file {lock_path}: {exc}") from exc
+                    time.sleep(LOCK_POLL_S)
+            # LK_LOCK retries inside the CRT once per second for ~10s before
+            # raising EDEADLK, so concurrent threads starve in one-second
+            # waves. Poll non-blocking instead; acquisition normally happens
+            # in a few milliseconds.
+            while True:
+                try:
                     handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                else:
-                    import fcntl
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise EventLogError(
+                            f"could not lock {lock_path} within {LOCK_TIMEOUT_S:g}s"
+                        ) from exc
+                    time.sleep(LOCK_POLL_S)
+        else:
+            handle = open(lock_path, "a+b")
+            import fcntl
 
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-                acquired = True
-                break
-            except OSError:
-                continue
-        if not acquired:
-            raise EventLogError(f"could not lock {lock_path} after {LOCK_ATTEMPTS} attempts")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            acquired = True
         yield
     finally:
         try:
@@ -120,7 +143,8 @@ def _file_lock(lock_path: Path) -> Iterator[None]:
 
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         finally:
-            handle.close()
+            if handle is not None:
+                handle.close()
 
 
 # Public alias used by the unified event bus: task logs and the global stream
