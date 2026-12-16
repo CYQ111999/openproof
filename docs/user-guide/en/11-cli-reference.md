@@ -36,6 +36,7 @@ openproof scan [path] [options]
 | `--format {text,json}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. Report files are written in both modes. |
 | `--output OUTPUT` | `.` | Directory for the two report files, resolved against the current working directory. Created if missing. If it exists and is a file → exit `2`. |
 | `--no-report` | off | Do not write report files. `--output` is then ignored. |
+| `--sarif PATH` | none | Also write the same findings as a SARIF 2.1.0 JSON file at `PATH` (local file only; nothing is uploaded). Parent directories are created. Written even with `--no-report`. Path privacy follows `--include-path`; a clean scan emits `results: []`. If `PATH` is an existing directory → exit `2`; a write failure exits `5`. |
 | `--fail-on {none,low,medium,high,critical}` | `critical` | Exit `1` when any finding is at or above this severity. `none` disables the findings gate only; `ERROR` still yields `4`. |
 | `--fail-on-incomplete` | off | Also exit `4` when gate checks were `SKIPPED`. |
 | `--include-path` | off | Keep absolute local paths in reports (default: redacted). |
@@ -49,10 +50,10 @@ Unknown options and invalid values are rejected by argparse with exit `2`.
 |---|---|
 | `0` | scan completed, nothing reached the blocking threshold |
 | `1` | scan completed, at least one finding reached the threshold |
-| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file |
+| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file, `--sarif` is a directory |
 | `3` | the scan itself failed (internal error) |
 | `4` | the audit could not confirm safety (a check `ERROR`, a `FAIL` with no finding, or skipped checks with `--fail-on-incomplete`) |
-| `5` | the scan finished but the reports could not be written |
+| `5` | the scan finished but the reports (or SARIF file) could not be written |
 
 Precedence: `2` → `3` → `5` → `1` → `4` → `0`.
 
@@ -78,6 +79,8 @@ openproof scan . --fail-on high --fail-on-incomplete
 openproof scan . --format json --no-report
 openproof scan . --no-report
 openproof scan . --include-path
+openproof scan . --sarif reports/openproof.sarif
+openproof scan . --no-report --sarif reports/openproof.sarif
 ```
 
 ## 11.8 Library use
@@ -86,11 +89,12 @@ The same pieces are importable if you want to embed OpenProof:
 
 ```python
 from openproof.scanner import run_scan
-from openproof.report_generator import write_reports
+from openproof.report_generator import write_reports, write_sarif
 from openproof.exit_codes import evaluate
 
 result = run_scan(".")                     # ScanResult, no I/O to stdout
 write_reports(result, "reports")           # path privacy is ON by default
+write_sarif(result, "reports/openproof.sarif")  # same privacy contract
 decision = evaluate(result, fail_on="high")
 print(decision.code, decision.reason)
 ```

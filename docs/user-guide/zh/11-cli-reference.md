@@ -36,6 +36,7 @@ openproof scan [path] [options]
 | `--format {text,json}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。两种模式都会写报告文件。 |
 | `--output OUTPUT` | `.` | 两个报告文件的目录，相对当前工作目录解析。不存在则创建。若已存在且是文件 → 退出 `2`。 |
 | `--no-report` | 关闭 | 不写报告文件。此时 `--output` 被忽略。 |
+| `--sarif PATH` | 无 | 同时把同一批发现写成 `PATH` 处的 SARIF 2.1.0 JSON 文件（仅本地文件，不上传）。自动创建父目录。即使配合 `--no-report` 也会写入。路径隐私遵循 `--include-path`；干净扫描输出 `results: []`。若 `PATH` 是已存在目录 → 退出 `2`；写入失败退出 `5`。 |
 | `--fail-on {none,low,medium,high,critical}` | `critical` | 当任一发现达到或超过该严重度时退出 `1`。`none` 只禁用发现门禁；`ERROR` 仍返回 `4`。 |
 | `--fail-on-incomplete` | 关闭 | 当门禁检查为 `SKIPPED` 时也退出 `4`。 |
 | `--include-path` | 关闭 | 在报告中保留本地绝对路径（默认脱敏）。 |
@@ -49,10 +50,10 @@ openproof scan [path] [options]
 |---|---|
 | `0` | 扫描完成，没有内容达到阻断阈值 |
 | `1` | 扫描完成，至少一项发现达到阈值 |
-| `2` | 用法错误：参数错误、路径缺失、路径不是目录、`--output` 是文件 |
+| `2` | 用法错误：参数错误、路径缺失、路径不是目录、`--output` 是文件、`--sarif` 是目录 |
 | `3` | 扫描本身失败（内部错误） |
 | `4` | 审计无法确认安全（某项检查 `ERROR`、`FAIL` 但无发现，或配合 `--fail-on-incomplete` 时出现跳过的检查） |
-| `5` | 扫描完成，但报告无法写入 |
+| `5` | 扫描完成，但报告（或 SARIF 文件）无法写入 |
 
 优先级：`2` → `3` → `5` → `1` → `4` → `0`。
 
@@ -78,6 +79,8 @@ openproof scan . --fail-on high --fail-on-incomplete
 openproof scan . --format json --no-report
 openproof scan . --no-report
 openproof scan . --include-path
+openproof scan . --sarif reports/openproof.sarif
+openproof scan . --no-report --sarif reports/openproof.sarif
 ```
 
 ## 11.8 作为库使用
@@ -86,11 +89,12 @@ openproof scan . --include-path
 
 ```python
 from openproof.scanner import run_scan
-from openproof.report_generator import write_reports
+from openproof.report_generator import write_reports, write_sarif
 from openproof.exit_codes import evaluate
 
 result = run_scan(".")                     # ScanResult，不向 stdout 做 I/O
 write_reports(result, "reports")           # 路径隐私默认开启
+write_sarif(result, "reports/openproof.sarif")  # 同样的隐私契约
 decision = evaluate(result, fail_on="high")
 print(decision.code, decision.reason)
 ```

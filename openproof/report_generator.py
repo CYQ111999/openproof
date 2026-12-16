@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from .baseline import render_acknowledged
 from .models import CheckResult, CheckStatus, ScanResult
 from .privacy import redact_result
 from .report_io import ReportWriteError, describe_os_error, write_text_files
+from .sarif import render_sarif
 from .utils import redact_secrets_in_text
 
 
@@ -289,9 +290,41 @@ def render_markdown(result: ScanResult, recommendations: List[str]) -> str:
     return "\n".join(lines)
 
 
+def _prepare_sarif_path(sarif_path) -> Path:
+    """Resolve and validate the SARIF output target, creating its directory."""
+    target = Path(sarif_path).resolve()
+    if target.exists() and target.is_dir():
+        raise NotADirectoryError(f"SARIF output path is a directory: {target}")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReportWriteError(
+            f"could not create the SARIF output directory ({describe_os_error(exc)})",
+            path=target,
+        ) from exc
+    return target
+
+
+def write_sarif(result: ScanResult, sarif_path, include_path: bool = False) -> Path:
+    """Write one SARIF 2.1.0 file atomically, with the same privacy contract.
+
+    Secrets and local paths are redacted first (unless ``include_path=True``),
+    the document is rendered in memory, then staged and replaced through
+    :mod:`openproof.report_io` -- a write failure raises
+    :class:`ReportWriteError` and never leaves a half-written file behind.
+    """
+    redact_result_secrets(result)
+    redact_result(result, include_path=include_path)
+    payload = render_sarif(result, include_path=include_path)
+    target = _prepare_sarif_path(sarif_path)
+    write_text_files([(target, payload)])
+    return target
+
+
 def write_reports(result: ScanResult, output_dir: str,
                   recommendations: List[str] = None,
-                  include_path: bool = False) -> List[Path]:
+                  include_path: bool = False,
+                  sarif_path=None) -> List[Path]:
     """Write both reports into ``output_dir``. Never overwrites source files.
 
     Path privacy is ON by default: every string field is sanitized first, so a
@@ -305,9 +338,15 @@ def write_reports(result: ScanResult, output_dir: str,
     second commit fails the first is rolled back, and if the rollback fails too
     the error says so.
 
+    When ``sarif_path`` is given, a SARIF 2.1.0 document built from the same
+    redacted findings is staged and committed together with the two reports.
+    The return list stays ``[markdown, json]`` in that order, with the SARIF
+    path appended last.
+
     Raises :class:`openproof.report_io.ReportWriteError` (an ``OSError``) when
     the files could not be written completely, and ``NotADirectoryError`` when
-    ``output_dir`` is an existing non-directory.
+    ``output_dir`` (or ``sarif_path``) points at an existing non-file/dir of the
+    wrong kind.
     """
     out = Path(output_dir).resolve()
     if out.exists() and not out.is_dir():
@@ -342,6 +381,23 @@ def write_reports(result: ScanResult, output_dir: str,
     # name on POSIX) must not abort the whole report. The bad byte becomes U+FFFD.
     json_payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n"
     md_payload = render_markdown(result, recs)
+    sarif_payload = (render_sarif(result, include_path=include_path)
+                     if sarif_path is not None else None)
 
-    write_text_files([(json_path, json_payload), (md_path, md_payload)])
-    return [md_path, json_path]
+    files = [(json_path, json_payload), (md_path, md_payload)]
+    sarif_target = None
+    if sarif_path is not None:
+        sarif_target = _prepare_sarif_path(sarif_path)
+        if sarif_target in (json_path, md_path):
+            raise ReportWriteError(
+                "SARIF output path collides with a report file name; choose "
+                "a different --sarif path",
+                path=sarif_target,
+            )
+        files.append((sarif_target, sarif_payload))
+
+    write_text_files(files)
+    written = [md_path, json_path]
+    if sarif_target is not None:
+        written.append(sarif_target)
+    return written

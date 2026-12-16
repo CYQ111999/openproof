@@ -219,4 +219,25 @@ PY
 This bypasses the exit code, so remember to check that `report.json` was
 actually produced — an empty file means the scan failed, not that it was clean.
 
+## 12.10 SARIF 2.1.0 for GitHub code scanning (local handoff)
+
+`openproof scan --sarif PATH` writes the same findings as a SARIF 2.1.0 JSON
+file and nothing else — it does not upload anything or call the GitHub API:
+
+```bash
+openproof scan . --fail-on high --output reports --sarif reports/openproof.sarif
+```
+
+- Rule ids are de-duplicated; severities map honestly (`CRITICAL`/`HIGH` →
+  `error`, `MEDIUM` → `warning`, `LOW`/`INFO` → `note`).
+- Findings without a real file/line omit `locations` instead of inventing one;
+  a clean scan writes `results: []`.
+- Default path privacy applies; only `--include-path` writes absolute paths.
+- A SARIF write failure exits `5` and leaves no partial/truncated file.
+
+To show the results in GitHub code scanning, upload the local file from **your
+own** workflow with GitHub's `github/codeql-action/upload-sarif` step (or any
+other SARIF 2.1.0 consumer). No upload step or `action.yml` is shipped in this
+milestone; that is the next roadmap item.
+
 Next: [privacy and security](13-privacy.md).

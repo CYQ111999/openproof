@@ -212,4 +212,24 @@ PY
 这绕过了退出码，所以记得检查 `report.json` 是否真的生成了——
 空文件意味着扫描失败，而不是"干净"。
 
+## 12.10 SARIF 2.1.0（交给 GitHub code scanning 的本地产物）
+
+`openproof scan --sarif PATH` 会把同一批发现写成 SARIF 2.1.0 JSON 文件，
+仅此而已——它不上传任何东西，也不调用 GitHub API：
+
+```bash
+openproof scan . --fail-on high --output reports --sarif reports/openproof.sarif
+```
+
+- 规则 id 去重；严重度如实映射（`CRITICAL`/`HIGH` → `error`，`MEDIUM` →
+  `warning`，`LOW`/`INFO` → `note`）。
+- 没有真实文件/行号的发现省略 `locations`，不编造位置；干净扫描写
+  `results: []`。
+- 默认路径隐私生效；只有 `--include-path` 才写绝对路径。
+- SARIF 写入失败退出 `5`，不会留下半截/截断文件。
+
+若要在 GitHub code scanning 中显示结果，请在**你自己的** workflow 中用 GitHub
+的 `github/codeql-action/upload-sarif` 步骤（或任意其他 SARIF 2.1.0 消费方）
+上传这个本地文件。本里程碑不提供上传步骤或 `action.yml`；那是路线图的下一项。
+
 下一步：[隐私与安全](13-privacy.md)。

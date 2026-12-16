@@ -303,12 +303,25 @@ openproof scan . --include-path
 
 # high-assurance: ignore any project-local baseline (acknowledge nothing)
 openproof scan . --no-baseline
+
+# also write the same findings as a SARIF 2.1.0 file (local only, no upload)
+openproof scan . --sarif reports/openproof.sarif
 ```
 
 Every flag above is verified against `openproof scan --help`. See the
 [CLI reference](docs/user-guide/en/11-cli-reference.md) for defaults and the
 [first-scan guide](docs/user-guide/en/02-first-scan.md) for what each command
 does and what can go wrong.
+
+`--sarif PATH` writes a valid SARIF 2.1.0 JSON document from the same real
+findings as the JSON report. Default path privacy applies exactly as for the
+other reports; use `--include-path` if you want absolute paths in the SARIF
+locations. A clean scan produces `results: []`, findings with no real location
+omit `locations`, and a SARIF write failure exits `5` without leaving a partial
+file. OpenProof never uploads anything. To display results in GitHub code
+scanning, upload the generated SARIF file from your own workflow with GitHub's
+`upload-sarif` step (or any SARIF 2.1.0 consumer); the upload workflow/GitHub
+Action is not shipped yet.
 
 ### 9. Scan Results
 
@@ -529,6 +542,12 @@ Codes `1`, `2`, `3`, `4` fail the job; `5` fails it but is an infrastructure
 problem, **not** a vulnerability. `--fail-on-incomplete` turns skipped gate
 checks into `4` — use it only when the CI image guarantees every tool is
 installed. See [`docs/user-guide/en/12-ci-cd.md`](docs/user-guide/en/12-ci-cd.md).
+
+For a GitHub code-scanning handoff, add `--sarif openproof-reports/openproof.sarif`
+to the scan command and upload that local file yourself with GitHub's
+`github/codeql-action/upload-sarif` step (or another SARIF 2.1.0 consumer).
+OpenProof only generates SARIF locally: no upload, no API calls, and no
+`action.yml` are included in this milestone.
 
 ### 15. Privacy
 
@@ -908,11 +927,22 @@ openproof scan . --include-path
 
 # 高保障场景：忽略任何项目本地 baseline（不认可任何内容）
 openproof scan . --no-baseline
+
+# 同时把同一批发现写成 SARIF 2.1.0 文件（仅本地，不上传）
+openproof scan . --sarif reports/openproof.sarif
 ```
 
 上面每个参数都对照过 `openproof scan --help`。默认值见
 [CLI 参考](docs/user-guide/zh/11-cli-reference.md)；每条命令的作用和可能出错
 的地方见[第一次扫描指南](docs/user-guide/zh/02-first-scan.md)。
+
+`--sarif PATH` 会从与 JSON 报告相同的真实发现生成合法的 SARIF 2.1.0 JSON
+文档。默认路径隐私与其他报告完全一致；只有加 `--include-path` 才会在 SARIF
+位置中写入绝对路径。干净扫描输出 `results: []`；没有真实位置的发现省略
+`locations`；SARIF 写入失败会退出 `5`，且不会留下半截文件。OpenProof 绝不
+上传任何数据。若要在 GitHub code scanning 中显示结果，请在你自己的 workflow
+里用 GitHub 的 `upload-sarif` 步骤（或任意 SARIF 2.1.0 消费方）上传生成的
+文件；本仓库尚未提供上传 workflow 或 GitHub Action。
 
 ### 9. 扫描结果
 
@@ -1119,6 +1149,12 @@ jobs:
 **不是**漏洞。`--fail-on-incomplete` 会把被跳过的门禁检查变成 `4`——仅在 CI
 镜像保证每个工具都已安装时使用。见
 [`docs/user-guide/zh/12-ci-cd.md`](docs/user-guide/zh/12-ci-cd.md)。
+
+若要把结果交给 GitHub code scanning，可在扫描命令中加
+`--sarif openproof-reports/openproof.sarif`，再在你自己的 workflow 里用 GitHub
+的 `github/codeql-action/upload-sarif` 步骤（或其他 SARIF 2.1.0 消费方）上传
+这个本地文件。OpenProof 只在本地生成 SARIF：本里程碑不包含上传、不调用
+GitHub API，也不提供 `action.yml`。
 
 ### 15. 隐私
 

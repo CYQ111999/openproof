@@ -22,7 +22,7 @@ from .exit_codes import (
 from .models import CheckStatus
 from .privacy import redact_result
 from .scanner import run_scan
-from .report_generator import redact_result_secrets, write_reports
+from .report_generator import redact_result_secrets, write_reports, write_sarif
 
 
 STATUS_LABEL = {
@@ -51,6 +51,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--output", default=".", help="Directory for reports (default: current dir)")
     scan.add_argument("--no-report", action="store_true",
                       help="Do not write report files")
+    scan.add_argument("--sarif", metavar="PATH", default=None,
+                      help="Also write findings as a SARIF 2.1.0 JSON file at PATH "
+                           "(local file only; written even with --no-report, "
+                           "nothing is uploaded)")
     scan.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS), default=DEFAULT_FAIL_ON,
                       help="Exit 1 when a finding at or above this severity exists "
                            "(default: critical). 'none' disables the findings gate.")
@@ -328,6 +332,11 @@ def main(argv: List[str] = None) -> int:
         if not args.no_report and out_dir.exists() and not out_dir.is_dir():
             print(f"error: output path is not a directory: {out_dir}", file=sys.stderr)
             return USAGE
+        sarif_path = Path(args.sarif).resolve() if args.sarif else None
+        if sarif_path is not None and sarif_path.exists() and sarif_path.is_dir():
+            print(f"error: SARIF output path is a directory: {sarif_path}",
+                  file=sys.stderr)
+            return USAGE
 
         try:
             result = run_scan(str(path), base=args.base,
@@ -353,8 +362,13 @@ def main(argv: List[str] = None) -> int:
         written = []
         if not args.no_report:
             try:
-                written = write_reports(result, args.output,
-                                        include_path=args.include_path)
+                if sarif_path is not None:
+                    written = write_reports(result, args.output,
+                                            include_path=args.include_path,
+                                            sarif_path=sarif_path)
+                else:
+                    written = write_reports(result, args.output,
+                                            include_path=args.include_path)
             except NotADirectoryError as exc:
                 # Unchanged contract: the output path is the wrong *kind* of
                 # thing, which is a usage error, not a disk failure.
@@ -363,6 +377,18 @@ def main(argv: List[str] = None) -> int:
             except OSError as exc:
                 # Includes ReportWriteError. The scan succeeded; the evidence
                 # could not be saved. That is neither success nor a usage error.
+                write_error = exc
+        elif sarif_path is not None:
+            # --no-report suppresses Markdown/JSON reports, not an explicit
+            # --sarif request: write only the SARIF file with the same atomic
+            # stages and error semantics.
+            try:
+                written = [write_sarif(result, sarif_path,
+                                       include_path=args.include_path)]
+            except NotADirectoryError as exc:
+                print(f"error: output path is not a directory: {exc}", file=sys.stderr)
+                return USAGE
+            except OSError as exc:
                 write_error = exc
 
         if args.format == "text":

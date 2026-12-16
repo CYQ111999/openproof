@@ -36,16 +36,19 @@
 
 ## Next (v0.2.0) — highest value first
 
-1. **GitHub Actions integration.** Ship an action that wraps
-   `openproof scan --fail-on high` (the exit code now does the gating) and
-   uploads the JSON/SARIF artifacts; no extra dependencies.
-2. **SARIF output.** Map findings to SARIF 2.1.0 so results appear in GitHub
-   code scanning UI.
-3. **Baseline / history.** Store a signed JSON baseline so a second scan shows
-   *new* findings vs. the previous run — the strongest answer to "did the AI
-   introduce a new risk?".
-4. **Pull Request mode.** `openproof scan --base main` already exists; add a
-   `--since <sha>` and a compact PR comment renderer.
+- [ ] **GitHub Actions integration.** Ship an action that wraps
+      `openproof scan --fail-on high` (the exit code now does the gating) and
+      uploads the JSON/SARIF artifacts; no extra dependencies.
+- [x] **SARIF output.** `openproof scan --sarif PATH` writes SARIF 2.1.0 JSON
+      locally from the same real findings as the JSON report (rules
+      de-duplicated, severities mapped honestly, default path privacy, clean
+      scans emit `results: []`). Handing the local file to GitHub code scanning
+      is left to the user until the action/upload item above ships.
+- [ ] **Baseline / history.** Store a signed JSON baseline so a second scan
+      shows *new* findings vs. the previous run — the strongest answer to
+      "did the AI introduce a new risk?".
+- [ ] **Pull Request mode.** `openproof scan --base main` already exists; add
+      a `--since <sha>` and a compact PR comment renderer.
 
 ## Later (v0.3+)
 
@@ -102,15 +105,17 @@
 
 ## 下一步（v0.2.0）—— 价值从高到低
 
-1. **GitHub Actions 集成。** 提供一个封装
-   `openproof scan --fail-on high` 的 action（退出码现已承担门禁职责），
-   并上传 JSON/SARIF 产物；不增加额外依赖。
-2. **SARIF 输出。** 把发现映射为 SARIF 2.1.0，使结果出现在 GitHub code
-   scanning 界面。
-3. **Baseline / 历史。** 存储签名的 JSON baseline，让第二次扫描显示相对
-   上次运行的*新增*发现——这是回答"AI 是否引入了新风险？"最有力的答案。
-4. **Pull Request 模式。** `openproof scan --base main` 已存在；增加
-   `--since <sha>` 和紧凑的 PR 评论渲染器。
+- [ ] **GitHub Actions 集成。** 提供一个封装
+      `openproof scan --fail-on high` 的 action（退出码现已承担门禁职责），
+      并上传 JSON/SARIF 产物；不增加额外依赖。
+- [x] **SARIF 输出。** `openproof scan --sarif PATH` 从与 JSON 报告相同的
+      真实发现生成本地 SARIF 2.1.0 JSON（规则去重、严重度如实映射、默认
+      路径隐私、干净扫描输出 `results: []`）。在上面的 action/上传项完成前，
+      把本地文件交给 GitHub code scanning 由用户自行完成。
+- [ ] **Baseline / 历史。** 存储签名的 JSON baseline，让第二次扫描显示相对
+      上次运行的*新增*发现——这是回答"AI 是否引入了新风险？"最有力的答案。
+- [ ] **Pull Request 模式。** `openproof scan --base main` 已存在；增加
+      `--since <sha>` 和紧凑的 PR 评论渲染器。
 
 ## 后续（v0.3+）
 

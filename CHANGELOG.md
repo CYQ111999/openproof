@@ -8,6 +8,25 @@ All notable changes to OpenProof are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [PEP 440](https://peps.python.org/pep-0440/) versions.
 
+## [Unreleased]
+
+### Added
+
+- **SARIF 2.1.0 output (`openproof scan --sarif PATH`).** Writes the same real
+  findings as the JSON report as a local SARIF 2.1.0 JSON file (no upload, no
+  GitHub API calls, no `action.yml`, no new dependencies). Rule ids are
+  de-duplicated with short descriptions; severities map honestly (`CRITICAL`/
+  `HIGH` → `error`, `MEDIUM` → `warning`, `LOW`/`INFO` → `note`); findings
+  without a real location omit `locations`; clean scans emit `results: []`;
+  default path privacy applies (only `--include-path` writes absolute paths).
+  The file is staged atomically with the existing report pipeline and a write
+  failure exits `5` without leaving a partial file. Works together with
+  `--no-report`. Added `tests/test_sarif.py` (16 tests) covering real fixture
+  scans, JSON-report correspondence, privacy, clean scans, failure rollback
+  and severity mapping. README (EN/ZH), CLI reference (EN/ZH) and the CI/CD
+  guide document how to generate the file and hand it to GitHub code scanning
+  yourself. ROADMAP v0.2.0 item 2 marked done.
+
 ## [0.1.0rc1] - 2026-12-10
 
 Release candidate. Local-first verification of AI-generated code: five checks
@@ -179,6 +198,22 @@ First public version, superseded by `0.1.0rc1`. No artifacts were published.
 OpenProof 的所有重要变更都记录于此。格式遵循
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本遵循
 [PEP 440](https://peps.python.org/pep-0440/)。
+
+## [未发布]
+
+### 新增
+
+- **SARIF 2.1.0 输出（`openproof scan --sarif PATH`）。** 把与 JSON 报告相同的
+  真实发现写成 SARIF 2.1.0 JSON 本地文件（不上传、不调用 GitHub API、不提供
+  `action.yml`、不新增依赖）。规则 id 去重并带简短描述；严重度如实映射
+  （`CRITICAL`/`HIGH` → `error`，`MEDIUM` → `warning`，`LOW`/`INFO` → `note`）；
+  没有真实位置的发现省略 `locations`；干净扫描输出 `results: []`；默认路径
+  隐私生效（只有 `--include-path` 才写绝对路径）。文件复用现有报告管线原子
+  写入，写入失败退出 `5` 且不留下半截文件；可与 `--no-report` 一起使用。
+  新增 `tests/test_sarif.py`（16 项测试）覆盖真实夹具扫描、与 JSON 报告逐条
+  对应、隐私、干净扫描、失败回滚与严重度映射。README（中英）、CLI 参考
+  （中英）和 CI/CD 指南说明如何在本地生成并由用户自行交给 GitHub code
+  scanning。ROADMAP v0.2.0 第 2 项标记完成。
 
 ## [0.1.0rc1] - 2026-12-10
 
