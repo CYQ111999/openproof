@@ -23,10 +23,11 @@ All notable changes to OpenProof are documented here. The format follows
   second implementation. A finding at or above `--fail-on` (`critical` by
   default) exits non-zero and git rejects the commit; a clean change exits `0`.
   Initial commits (no `HEAD`) scan the full tree. Added `openproof/agent_hook.py`
-  (stdlib only) and `tests/test_agent_hook.py` (11 real-git-fixture tests:
-  block/allow, redaction, idempotent install, reversible uninstall, foreign-hook
-  refusal, initial commit, out-of-scope findings, real `git commit` e2e and
-  no-argument regression). README (EN/ZH), CLI reference (EN/ZH), new guide 17
+  (stdlib only) and `tests/test_agent_hook.py` (12 real-git-fixture tests:
+  block/allow, redaction, non-UTF-8 console, idempotent install, reversible
+  uninstall, foreign-hook refusal, initial commit, out-of-scope findings, real
+  `git commit` e2e and no-argument regression). README (EN/ZH), CLI reference
+  (EN/ZH), new guide 17
   (EN/ZH) and the adoption register §15 document it. The hook idea is borrowed
   from pre-commit/pre-commit (MIT); no upstream source was copied.
 - **SARIF 2.1.0 output (`openproof scan --sarif PATH`).** Writes the same real
@@ -94,6 +95,12 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Fixed
 
+- **CLI output no longer crashes on non-UTF-8 consoles.** Windows shells
+  defaulting to cp1252 raised `UnicodeEncodeError` when a PR-style comment
+  printed severity emoji, turning a real blocking verdict into a traceback.
+  `main()` now reconfigures stdout/stderr to UTF-8 with replacement when the
+  streams support it; StringIO used by tests is unaffected. Regression test in
+  `tests/test_agent_hook.py` covers a cp1252-backed stream.
 - **Scanning a git repository sub-directory silently missed real findings.**
   `git status` / `git diff` report paths relative to the work-tree top level
   even with `-C <subdir>`; the scanner joined those paths onto the sub-directory
@@ -292,9 +299,9 @@ OpenProof 的所有重要变更都记录于此。格式遵循
   pr-comment --no-report` 路径——变更文件发现、子目录 rebase 修复、脱敏与退出码
   都是同一份代码，不是第二套实现。命中达到 `--fail-on`（默认 `critical`）的发现时
   非零退出，git 拒绝提交；干净改动退出 `0`。首次提交没有 `HEAD` 时扫描整棵树。
-  新增 `openproof/agent_hook.py`（仅标准库）与 `tests/test_agent_hook.py`（11 项真实
-  git 夹具测试：拦截/放行、脱敏、幂等安装、可逆卸载、外来钩子拒绝、首次提交、范围外
-  发现、真实 `git commit` 端到端、无参数回归）。README（中英）、CLI 参考（中英）、
+  新增 `openproof/agent_hook.py`（仅标准库）与 `tests/test_agent_hook.py`（12 项真实
+  git 夹具测试：拦截/放行、脱敏、非 UTF-8 控制台、幂等安装、可逆卸载、外来钩子拒绝、
+  首次提交、范围外发现、真实 `git commit` 端到端、无参数回归）。README（中英）、CLI 参考（中英）、
   新指南 17（中英）和采用登记册 §15 已同步。钩子思想借鉴 pre-commit/pre-commit
   （MIT），未复制上游源码。
 - **SARIF 2.1.0 输出（`openproof scan --sarif PATH`）。** 把与 JSON 报告相同的
@@ -324,6 +331,11 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 修复
 
+- **CLI 输出不再因非 UTF-8 控制台崩溃。** 默认 cp1252 的 Windows 终端在打印 PR
+  风格评论的严重度 emoji 时抛出 `UnicodeEncodeError`，把真实的拦截结论变成
+  traceback。`main()` 现在在流支持时把 stdout/stderr 重配置为 UTF-8 +
+  替换策略；测试用的 StringIO 不受影响。`tests/test_agent_hook.py` 增加了 cp1252
+  流的回归测试。
 - **扫描 git 仓库子目录时静默漏报真实发现。** `git status` / `git diff` 即使带
   `-C <子目录>` 也返回相对工作树根的路径；scanner 曾把该路径再次拼到子目录
   扫描根，导致读不到任何字节，secrets 检查为 `SKIPPED` 且退出 `0`。现在变更

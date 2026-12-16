@@ -120,6 +120,23 @@ class TestHookGate(_Base):
         self.assertNotIn(str(Path.home()), combined)
         self.assertIn("src/leak.py", out)  # repo-relative location survives
 
+    def test_non_utf8_console_still_prints_the_gate(self):
+        """cp1252 consoles must not crash on emoji in the PR-style comment."""
+        repo = self._repo()
+        (repo / "src" / "leak.py").write_text(f'AWS_KEY = "{AWS}"\n',
+                                               encoding="utf-8")
+        _git(repo, "add", "-A")
+        raw_out, raw_err = io.BytesIO(), io.BytesIO()
+        wrapped_out = io.TextIOWrapper(raw_out, encoding="cp1252")
+        wrapped_err = io.TextIOWrapper(raw_err, encoding="cp1252")
+        with mock.patch("sys.stdout", wrapped_out), mock.patch("sys.stderr", wrapped_err):
+            with _builtin_detector_only():
+                rc = main(["hook", "--repo", str(repo)])
+        wrapped_out.flush()
+        wrapped_err.flush()
+        self.assertEqual(rc, ec.FINDINGS)
+        self.assertIn("BLOCK", raw_out.getvalue().decode("utf-8", errors="replace"))
+
     def test_initial_commit_without_head_still_blocks(self):
         repo = self._repo(initial=True)
         (repo / "src" / "app.py").write_text(f'AWS_KEY = "{AWS}"\n',

@@ -386,7 +386,25 @@ def _print_report_failure(exc, decision) -> None:
           file=sys.stderr)
 
 
+def _ensure_utf8_output() -> None:
+    """Keep CLI output printable on non-UTF-8 consoles (e.g. cp1252 on Windows).
+
+    PR/hook comments contain severity emoji and ``ensure_ascii=False`` JSON.
+    A Windows console defaulting to cp1252 otherwise raises UnicodeEncodeError
+    at ``print`` time, which looks like a scan crash instead of a real gate
+    verdict. Reconfiguring the standard streams is stdlib-only and preserves
+    the bytes when the stream is already UTF-8. StringIO (used by tests) has no
+    ``reconfigure`` and is left alone.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError, ValueError):  # pragma: no cover - defensive
+            pass
+
+
 def main(argv: List[str] = None) -> int:
+    _ensure_utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)
 
