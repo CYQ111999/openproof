@@ -19,6 +19,7 @@ from .exit_codes import (
     DEFAULT_FAIL_ON, FAIL_ON_LEVELS, INCOMPLETE, REPORT_FAILED, SCAN_FAILED, USAGE,
     evaluate,
 )
+from .explain import build_explain_document, render_explain_json
 from .models import CheckStatus
 from .privacy import redact_result
 from .scanner import run_scan
@@ -66,9 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
                                help="Only report findings not present in this "
                                     "baseline; known findings stay in report "
                                     "metrics and do not block the gate")
-    scan.add_argument("--format", choices=["text", "json", "pr-comment"], default="text",
+    scan.add_argument("--format", choices=["text", "json", "pr-comment", "explain"], default="text",
                       help="Terminal output format (reports are always written "
-                           "unless --no-report is given)")
+                           "unless --no-report is given; 'explain' emits a stable "
+                           "JSON document describing why each finding fired)")
     scan.add_argument("--output", default=".", help="Directory for reports (default: current dir)")
     scan.add_argument("--no-report", action="store_true",
                       help="Do not write report files")
@@ -606,6 +608,18 @@ def main(argv: List[str] = None) -> int:
         if args.format == "json":
             # stdout stays machine-readable JSON; the gate goes to stderr.
             print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+            print(f"gate: {decision.label()} (exit {decision.code}) — {decision.reason}",
+                  file=sys.stderr)
+        elif args.format == "explain":
+            # Machine-readable explanation on stdout, gate reasoning on stderr.
+            # Same contract as --format json: no progress table, no report paths
+            # and no network call. The document is built from the already
+            # redacted result, so no absolute path or full secret can leak.
+            document = build_explain_document(
+                result, decision, root=scan_root, since=args.since,
+                since_baseline_active=since_document is not None,
+            )
+            print(render_explain_json(document), end="")
             print(f"gate: {decision.label()} (exit {decision.code}) — {decision.reason}",
                   file=sys.stderr)
         elif args.format == "pr-comment":

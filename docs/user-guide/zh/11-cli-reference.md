@@ -34,7 +34,7 @@ openproof scan [path] [options]
 |---|---|---|
 | `--base BASE` | 无 | 与分支、tag 或 SHA 比较（`git diff BASE...HEAD`）。无法解析的 ref 会记录进报告，改用工作区。以 `-` 开头的 ref 会被拒绝。与 `--since`、`--baseline`、`--since-baseline` 互斥。 |
 | `--since SHA` | 无 | PR 模式。用标准库 `subprocess` 执行 `git diff --name-only SHA`，从 git 仓库根扫描，只保留真实文件路径在变更集合中的发现，并可按位置参数的子目录进一步收窄。无变更 → 退出 `0` 且 stderr 输出 `no changed files since SHA`；SHA 无效或不是 git 仓库 → 退出 `2`。与 `--base`、`--baseline`、`--since-baseline` 互斥。 |
-| `--format {text,json,pr-comment}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。`pr-comment` 只把紧凑 Markdown 评论写到 stdout（或 `--comment-output`），门禁信息送到 stderr。除非给出 `--no-report`，三种模式都写报告文件。 |
+| `--format {text,json,pr-comment,explain}` | `text` | 仅影响终端输出。`json` 把报告文档打印到 stdout，门禁信息送到 stderr。`pr-comment` 只把紧凑 Markdown 评论写到 stdout（或 `--comment-output`），门禁信息送到 stderr。`explain` 在 stdout 输出带版本的 JSON 解释文档，门禁信息仍在 stderr。除非给出 `--no-report`，四种模式都写报告文件。 |
 | `--output OUTPUT` | `.` | 两个报告文件的目录，相对当前工作目录解析。不存在则创建。若已存在且是文件 → 退出 `2`。 |
 | `--comment-output PATH` | 无 | 配合 `--format pr-comment`，把 Markdown 评论写到本地文件（与报告同一套分阶段原子写）而不是 stdout。不调用 GitHub API。若 `PATH` 是已存在目录 → 退出 `2`；写入失败 → 退出 `5`。 |
 | `--no-report` | 关闭 | 不写报告文件。此时 `--output` 被忽略。 |
@@ -143,5 +143,38 @@ openproof hook [--repo DIR] [--fail-on LEVEL]
 整棵树），因此发现、脱敏和退出码与 PR 模式完全一致。命中阈值退出 `1`，git 拒绝提交；
 干净改动退出 `0`；仓库状态错误退出 `2`。钩子不写报告文件、不上传。见
 [17-agent-hook.md](17-agent-hook.md)。
+
+## 11.10 结果可解释性（`--format explain`）
+
+```text
+openproof scan [PATH] --format explain --no-report [--fail-on LEVEL]
+                 [--since SHA] [--since-baseline PATH]
+```
+
+`explain` 是新增的输出格式，不改变 `text`、`json`、`pr-comment` 输出、JSON 报告
+schema 或任何退出码。stdout 是带版本的 JSON 文档（`schema: openproof.explain/1.0`），
+stderr 与 `--format json` 一样只保留一行 `gate: ALLOW|BLOCK ... (exit N)`。
+
+| 顶层字段 | 含义 |
+|---|---|
+| `schema`、`source_schema_version`、`tool`、`tool_version`、`scan_time` | 本次底层扫描的来源信息。 |
+| `gate` | `evaluate` 给出的真实退出码、标签、阈值、原因、阻断发现数与最高严重度。 |
+| `scope` | `since`、`since_baseline_active`，以及恒为 `false` 的 `include_path`。 |
+| `summary` | 按严重度与检查项统计的发现数、真实检查状态、未完成的检查。 |
+| `findings[]` | 每条真实发现一段解释，按严重度、检查项/规则排序。 |
+| `notes` | baseline 状态与警告、未完成检查提示、已应用的范围参数。 |
+
+`findings[]` 每条含 `rule`（id、工具、category、来源）、`severity`（level、rank、
+basis、confidence、`blocks_gate_at_current_threshold`）、`message`、脱敏后的
+`evidence`、`location`（file / line / `has_position` / 说明）、`verification`
+（核验步骤与重跑命令）、`suppression`（`baseline` 与 `--since` 的适用性、状态与用法）。
+
+`severity.basis` 始终指向真实来源：内置规则声明、gitleaks 对齐表、静态分析器对
+工具消息的判定、依赖工具的公告数据，或测试运行器记录的失败。绝不编造严重度、
+修复建议或文件位置。工具未同时记录文件与行号、或路径已脱敏时，
+`location.has_position` 为 `false`。baseline 只适用于 `secrets` 发现；`--since`
+只把门禁收窄到变更文件，不会抑制范围内的发现。解释层会再次脱敏路径与密钥形状
+文本，即使设置了 `--include-path` 也一样。不上传任何内容。见
+[18-explainability.md](18-explainability.md)。
 
 下一步：[CI/CD 集成](12-ci-cd.md)。

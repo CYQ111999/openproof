@@ -31,6 +31,7 @@ Every command on these pages was checked against the actual CLI of
 | 15 | [Project-local baseline](15-baseline.md) | your repo has known fake secrets in its own tests |
 | 16 | [PR mode](16-pr-mode.md) | you want `--since` and a compact PR comment |
 | 17 | [Agent verification hook](17-agent-hook.md) | you want commits blocked when changed files contain findings |
+| 18 | [Result explainability](18-explainability.md) | you need to know why a finding fired and how to verify or suppress it |
 
 ## The 30-second version
 

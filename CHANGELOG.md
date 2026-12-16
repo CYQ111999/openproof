@@ -12,6 +12,24 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Result explainability (`--format explain`).** `openproof scan .
+  --format explain --no-report` prints a versioned, machine-readable
+  `openproof.explain/1.0` JSON document on stdout while the gate line stays on
+  stderr, exactly as with `--format json`. Each entry is derived from a REAL
+  finding: rule id/category and source (built-in regex, gitleaks parity table,
+  static analyzer, dependency advisory or test runner), severity with an honest
+  `basis`, redacted evidence, recorded file/line with `has_position`, verification
+  steps, and suppression paths that actually apply (project-local baseline for
+  secrets only, `--since` scope narrowing). No severity, location or fix is
+  invented; text is sanitized again even with `--include-path`. Existing `text`,
+  `json`, `pr-comment` outputs, JSON/SARIF schemas and every exit code are
+  unchanged. Added `openproof/explain.py` (stdlib only) and
+  `tests/test_explain.py` (6 real-fixture tests: multi-rule/multi-severity,
+  redaction, no invented position, accurate suppression, zero regression of
+  existing formats, and hook/SARIF/baseline/PR-mode integration). README (EN/ZH),
+  CLI reference (EN/ZH) and new guide 18 (EN/ZH) are in sync. No external code
+  or idea was reused — see adoption register §16.
+
 - **Agent verification hook (`install-hook` / `hook`).** `openproof
   install-hook` is an explicit, idempotent, reversible opt-in: it writes only a
   managed `pre-commit` script when no hook exists, refuses to overwrite or
@@ -291,6 +309,19 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 ## [未发布]
 
 ### 新增
+
+- **结果可解释性（`--format explain`）。** `openproof scan . --format explain
+  --no-report` 在 stdout 输出带版本的机器可读文档 `openproof.explain/1.0`，门禁
+  信息仍在 stderr——与 `--format json` 一致。每条都来自**真实**发现：规则
+  id/category 与来源（内置正则、gitleaks 对齐表、静态分析器、依赖公告、测试运行器）、
+  带真实 `basis` 的严重度、脱敏证据、记录的文件/行号与 `has_position`、核验步骤，
+  以及确实适用的抑制路径（项目本地 baseline 仅适用于 secrets，`--since` 只收窄范围）。
+  不编造严重度、位置或修复建议；即使设置了 `--include-path` 也再次脱敏。现有
+  `text`、`json`、`pr-comment` 输出、JSON/SARIF schema 与全部退出码不变。新增
+  `openproof/explain.py`（仅标准库）与 `tests/test_explain.py`（6 项真实夹具测试：
+  多规则/多严重度、脱敏、不编造位置、抑制路径准确、现有格式零回归，以及
+  hook/SARIF/baseline/PR 模式集成）。README（中英）、CLI 参考（中英）与新指南 18
+  （中英）已同步。未复用任何外部代码或思想——见采用登记册 §16。
 
 - **Agent 验证钩子（`install-hook` / `hook`）。** `openproof install-hook` 是显式、
   幂等、可逆的启用动作：只在没有钩子时写入受管理的 `pre-commit` 脚本，拒绝覆盖或

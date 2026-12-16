@@ -34,7 +34,7 @@ openproof scan [path] [options]
 |---|---|---|
 | `--base BASE` | none | Compare against a branch, tag or SHA (`git diff BASE...HEAD`). An unresolvable ref is recorded in the report and the working tree is used instead. A ref starting with `-` is rejected. Mutually exclusive with `--since`, `--baseline` and `--since-baseline`. |
 | `--since SHA` | none | PR mode. Runs `git diff --name-only SHA` via stdlib `subprocess`, scans the git repository root, and keeps only findings whose real file path is changed, optionally narrowed to the positional sub-directory. No changed files → exit `0` with `no changed files since SHA` on stderr; invalid SHA / non-git directory → exit `2`. Mutually exclusive with `--base`, `--baseline` and `--since-baseline`. |
-| `--format {text,json,pr-comment}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. `pr-comment` prints only a compact Markdown comment on stdout (or to `--comment-output`) and sends the gate line to stderr. Report files are written in all modes unless `--no-report` is given. |
+| `--format {text,json,pr-comment,explain}` | `text` | Terminal output only. `json` prints the report document on stdout and sends the gate line to stderr. `pr-comment` prints only a compact Markdown comment on stdout (or to `--comment-output`) and sends the gate line to stderr. `explain` prints a versioned JSON explanation document on stdout and the gate line on stderr. Report files are written in all modes unless `--no-report` is given. |
 | `--output OUTPUT` | `.` | Directory for the two report files, resolved against the current working directory. Created if missing. If it exists and is a file → exit `2`. |
 | `--comment-output PATH` | none | With `--format pr-comment`, write the Markdown comment to this local file (staged/atomic, same writer as reports) instead of stdout. No GitHub API call. An existing directory → exit `2`; a write failure → exit `5`. |
 | `--no-report` | off | Do not write report files. `--output` is then ignored. |
@@ -150,7 +150,44 @@ above the threshold exit `1` and git rejects the commit; a clean change exits
 `0`. A bad repository state exits `2`. No report files are written and nothing
 is uploaded. See [17-agent-hook.md](17-agent-hook.md).
 
-## 11.10 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
+## 11.10 Result explainability (`--format explain`)
+
+```text
+openproof scan [PATH] --format explain --no-report [--fail-on LEVEL]
+                 [--since SHA] [--since-baseline PATH]
+```
+
+`explain` is an additive output format. It does not change the `text`, `json`
+or `pr-comment` outputs, the JSON report schema, or any exit code. stdout is a
+versioned JSON document (`schema: openproof.explain/1.0`); stderr keeps the
+single `gate: ALLOW|BLOCK ... (exit N)` line, as with `--format json`.
+
+| Top-level key | Meaning |
+|---|---|
+| `schema`, `source_schema_version`, `tool`, `tool_version`, `scan_time` | Provenance of the underlying scan. |
+| `gate` | Real exit code, label, threshold, reason, blocking-finding count and worst severity from `evaluate`. |
+| `scope` | `since`, `since_baseline_active`, and a constant `include_path: false`. |
+| `summary` | Finding counts by severity and check, real check statuses, and incomplete checks. |
+| `findings[]` | One explanation per real finding, sorted by severity then check/rule. |
+| `notes` | Baseline state/warnings, incomplete-check caveats and applied scope flags. |
+
+Each `findings[]` entry carries `rule` (id, tool, category, source), `severity`
+(level, rank, basis, confidence, `blocks_gate_at_current_threshold`), `message`,
+redacted `evidence`, `location` (file / line / `has_position` / note),
+`verification` (steps plus a rerun command) and `suppression` (`baseline` and
+`--since` applicability, state and how-to).
+
+The severity `basis` always names the real source: a built-in rule declaration,
+the gitleaks parity table, the static analyzer's message classification,
+advisory data from a dependency tool, or the test runner's recorded failure.
+No severity, fix or file position is invented. `location.has_position` is
+`false` whenever the tool did not record both a file and a line, or the path
+was redacted. Baseline applies to `secrets` findings only; `--since` narrows
+the gate to changed files and never suppresses an in-scope finding. Paths and
+credential-shaped text are sanitized again here even if `--include-path` was
+set. Nothing is uploaded. See [18-explainability.md](18-explainability.md).
+
+## 11.11 Runtime commands (`module`, `run`, `task`, `report`, `doctor`)
 
 These commands run *modules* and keep an auditable task record. They are the
 platform layer; `scan` remains the one-shot, in-process path.

@@ -67,6 +67,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
 13. [Baseline](#13-baseline)
     - [13.1 PR mode (`--since` / `--format pr-comment`)](#131-pr-mode---since----format-pr-comment)
     - [13.2 Agent verification hook (`install-hook` / `hook`)](#132-agent-verification-hook-install-hook--hook)
+    - [13.3 Result explainability (`--format explain`)](#133-result-explainability---format-explain)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -324,6 +325,9 @@ openproof scan . --since "$BASE_SHA" --format pr-comment --no-report
 # write that comment to a local file instead; no GitHub API is called
 openproof scan . --since "$BASE_SHA" --format pr-comment \
   --comment-output pr-comment.md --no-report
+
+# explain every real finding as stable JSON (for developers or MCP clients)
+openproof scan . --format explain --no-report
 ```
 
 Every flag above is verified against `openproof scan --help`. See the
@@ -622,6 +626,29 @@ pre-commit/pre-commit (MIT); no upstream source was copied — see the
 [adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §15 and the
 [hook guide](docs/user-guide/en/17-agent-hook.md).
 
+#### 13.3 Result explainability (`--format explain`)
+
+`openproof scan . --format explain --no-report` prints a versioned JSON document
+(`openproof.explain/1.0`) on stdout; the gate line stays on stderr, exactly as
+with `--format json`. It does not add, drop or re-score findings: each entry is
+built from the real rule id/category, severity, redacted evidence and recorded
+location of a finding the scan actually produced. When a tool recorded no
+file+line, `location.has_position` is `false` and no position is invented.
+
+Each finding explains its rule source (`builtin-regex` / `external-tool` /
+`test-runner`), where the severity came from (the built-in rule table, the
+gitleaks parity table, or the producing tool's classification), how to verify it
+against the local tree, and which suppression paths really apply: the
+project-local `.openproof-baseline.json` acknowledges **secret findings only**,
+while `--since SHA` narrows the gate to changed files. The document also carries
+the gate verdict, threshold and incomplete-check notes, so an MCP client can
+explain `exit 1` / `exit 4` without re-deriving the policy.
+
+Paths and credentials are sanitized again in the explain layer, even with
+`--include-path` set for other output. Nothing is uploaded. Existing `text`,
+`json` and `pr-comment` outputs and all exit codes are unchanged. See the
+[explainability guide](docs/user-guide/en/18-explainability.md).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -892,6 +919,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
 13. [Baseline](#13-baseline)
     - [13.1 PR 模式（`--since` / `--format pr-comment`）](#131-pr-模式since--format-pr-comment)
     - [13.2 Agent 验证钩子（`install-hook` / `hook`）](#132-agent-验证钩子install-hook--hook)
+    - [13.3 结果可解释性（`--format explain`）](#133-结果可解释性format-explain)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1132,6 +1160,9 @@ openproof scan . --since "$BASE_SHA" --format pr-comment --no-report
 # 把评论写到本地文件；不会调用 GitHub API
 openproof scan . --since "$BASE_SHA" --format pr-comment \
   --comment-output pr-comment.md --no-report
+
+# 把每条真实发现解释成稳定的 JSON（给开发者或 MCP 客户端）
+openproof scan . --format explain --no-report
 ```
 
 上面每个参数都对照过 `openproof scan --help`。默认值见
@@ -1395,6 +1426,24 @@ openproof install-hook --uninstall     # 可逆：只删除带我们标记的文
 设计思想借鉴 pre-commit/pre-commit（MIT），未复制上游源码——见
 [采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §15 与
 [钩子指南](docs/user-guide/zh/17-agent-hook.md)。
+
+#### 13.3 结果可解释性（`--format explain`）
+
+`openproof scan . --format explain --no-report` 在 stdout 输出带版本的 JSON 文档
+（`openproof.explain/1.0`），门禁说明仍在 stderr——与 `--format json` 完全一致。
+它不新增、不删除、不重新评分任何发现：每条解释都来自本次扫描真实产生的规则
+id/category、严重度、脱敏证据与记录位置。工具没有记录 file+line 时，
+`location.has_position` 为 `false`，绝不编造位置。
+
+每条发现会说明规则来源（`builtin-regex` / `external-tool` / `test-runner`）、
+严重度的出处（内置规则表、gitleaks 对齐表或产生该发现的工具判定）、如何在本地
+核验，以及哪些抑制路径**真正适用**：项目本地 `.openproof-baseline.json` 只能
+确认**密钥类**发现，`--since SHA` 只把门禁收窄到变更文件。文档还带上门禁结论、
+阈值和未执行检查的提示，MCP 客户端无需自行推导策略即可解释 `exit 1` / `exit 4`。
+
+解释层会再次脱敏路径与密钥字面量，即使其他输出格式用了 `--include-path` 也一样。
+不上传任何内容。现有 `text`、`json`、`pr-comment` 输出与全部退出码均不变。见
+[可解释性指南](docs/user-guide/zh/18-explainability.md)。
 
 ### 14. CI/CD 集成
 

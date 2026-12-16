@@ -242,3 +242,16 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 维护成本 | 上游升级不影响本实现；本仓库维护生成脚本文本、标记与 `--fail-on` 嵌入规则。若未来变更脚本格式需显式版本化与测试跟进。 |
 | NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/agent_hook.py` 模块 docstring 与 README/docs 中。 |
 | 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |
+
+---
+
+## 16. P1 结果可解释性采用登记（2026-12-16）
+
+本轮**没有复用任何外部仓库的源码或设计思想**，按 R4 逐案登记为"无复用"，以便监督方核对。
+
+| 字段 | 登记内容 |
+|---|---|
+| 结论 | **无外部采用（no adoption）**。未读取、未复制、未 vendoring、未执行任何第三方仓库源码；也没有把某个上游工具的"可解释性"方案作为模板。 |
+| 设计来源 | 完全由 OpenProof 自身既有真实数据推导：`openproof/models.py` 的 `Finding` / `ScanResult`、`openproof/secrets_scanner.py` 的 `PATTERNS` 与 gitleaks 对齐表、`openproof/exit_codes.py` 的 `GateDecision`、`openproof/baseline.py` 与 `signed_baseline.py` 的既有抑制语义、`openproof/privacy.py` / `utils.py` 的既有脱敏函数。未引入新的外部元数据或评分规则。 |
+| 为什么无需上游归属 | 输出格式 `openproof.explain/1.0`、字段命名与排序、severity basis 文案、验证/抑制提示均由本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
+| 依赖与安全 | 零新增依赖，纯标准库；解释层只消费已完成扫描的结果，不重新调用工具、不调用 GitHub API、不上传任何数据，并对所有文本二次脱敏。 |
