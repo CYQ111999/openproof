@@ -1,7 +1,7 @@
 # A 类外部工具接入指南（独立 venv + 子进程隔离）
 
-本指南说明 Docling / MarkItDown / DuckDB 三个外部工具在本机的安装、启用、卸载与离线回退。
-三者均为**独立 venv + 子进程 CLI**调用：工具本体只在 venv 内 import，绝不进入内核依赖。
+本指南说明本仓库隔离接入的外部工具（§1–§5：Docling / MarkItDown / DuckDB；§6：Playwright / Semgrep / 两个 MCP）的安装、启用、卸载与离线回退。
+所有工具均为**独立 venv + 子进程 CLI**调用：工具本体只在 venv 内或子进程中运行，绝不进入内核依赖。
 `pyproject.toml` 的 `dependencies=[]`、`web/package.json` 均不因此改变。
 
 > 路径为生成机（Windows + Git Bash）实测参照；**换机时替换** `OPENPROOF_EXTERNAL_TOOLS_ROOT` 指向本机 venv 根目录。
@@ -80,10 +80,13 @@ rm -rf "D:/workbuddy工作文档/openproof-venvs/<tool>"
 
 | 工具 | venv / 运行时（生成机实测，换机替换） | 安装命令 | 子进程调用 |
 |---|---|---|---|
-| Playwright | venv `openproof-venvs/playwright`；node 包 `D:/workbuddy工作文档/_node_modules/node_modules/playwright`；Chrome `D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe` | 复用已装 node playwright（本机已验证真实渲染）；须设 `PLAYWRIGHT_BROWSERS_PATH=D:/workbuddy工作文档/_playwright_browsers` 时才下载浏览器，本方案用 `OPENPROOF_CHROMIUM` 指向现成 Chrome，**不下载 ~150MB 浏览器** | wrapper 内 `node render.js <node_modules> <chrome> <subject>` → 真实 title/文本 → `page.json` |
-| Semgrep | venv `openproof-venvs/semgrep` | `pip install --cache-dir "$CACHE" semgrep`（wheel ~62MB，网络慢时可能 SKIPPED） | `<venv>/Scripts/python.exe wrapper.py <subject> <run_dir>` → `python -m semgrep scan --config <local rule> --json` → `findings.json` |
-| Playwright MCP | venv `openproof-venvs/playwright-mcp`；CLI `<venv>/node_modules/@playwright/mcp/cli.js` | `npm install --cache <D盘cache> --prefix <venv> @playwright/mcp`（npm cache 落 D 盘） | wrapper 内 `node cli.js --headless` 子进程 → JSON-RPC `initialize` + `tools/list` 只读握手 → `mcp_session.json` |
-| Chrome DevTools MCP | venv `openproof-venvs/chrome-devtools-mcp`；CLI `<venv>/node_modules/chrome-devtools-mcp/build/index.js` | 同上 npm 装 `chrome-devtools-mcp`；需本机 Chrome（`OPENPROOF_CHROMIUM`） | 同上握手；无真实 Chrome → `health=false` + SKIPPED |
+| Playwright | venv `D:/workbuddy工作文档/openproof-venvs/playwright`；node 包 `D:/workbuddy工作文档/_node_modules/node_modules/playwright`；Chrome `D:/workbuddy工作文档/_browsers/chromium-1255/chrome-win64/chrome.exe` | 复用已装 node playwright（本机已验证真实渲染）；须设 `PLAYWRIGHT_BROWSERS_PATH=D:/workbuddy工作文档/_playwright_browsers` 时才下载浏览器，本方案用 `OPENPROOF_CHROMIUM` 指向现成 Chrome，**不下载 ~150MB 浏览器** | wrapper 写 `run_dir/render.js`，`node render.js <NODE_PLAYWRIGHT> <chrome> <subject>` → 真实 title/文本 → `page.json` |
+| Semgrep | venv `D:/workbuddy工作文档/openproof-venvs/semgrep`（PyPI 目标版本 1.189.0） | `pip install --cache-dir "$CACHE" --retries 5 --timeout 120 semgrep`（wheel ~62MB，网络慢时可能 SKIPPED） | `<venv>/Scripts/python.exe wrapper.py <subject> <run_dir>`：wrapper 写 `run_dir/rule.yml`（rule id `openproof.demo-eval`，`pattern: eval(...)`）→ `python -m semgrep scan --config <run_dir>/rule.yml --json --quiet <subject>` → `findings.json` |
+| Playwright MCP | venv `D:/workbuddy工作文档/openproof-venvs/playwright-mcp`；CLI `D:/workbuddy工作文档/openproof-venvs/playwright-mcp/node_modules/@playwright/mcp/cli.js` | `npm install --prefix <venv> --cache D:/workbuddy工作文档/_npm_cache @playwright/mcp`（npm cache 落 D 盘） | wrapper 内 `node <CLI> --headless` 子进程 → JSON-RPC `initialize` + `tools/list` 只读握手 → `mcp_session.json` |
+| Chrome DevTools MCP | venv `D:/workbuddy工作文档/openproof-venvs/chrome-devtools-mcp`；CLI `D:/workbuddy工作文档/openproof-venvs/chrome-devtools-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js` | `npm install --prefix <venv> --cache D:/workbuddy工作文档/_npm_cache chrome-devtools-mcp`；需本机 Chrome（`OPENPROOF_CHROMIUM`） | wrapper 内 `node <CLI> --headless` 子进程（设 `CHROME_PATH`）→ 同上握手 → `mcp_session.json` |
+
+> Chrome DevTools MCP 的 CLI 入口路径**随版本变化**（1.16.0 实测为 `out/Default/gen/src/bin/chrome-devtools-mcp.js`，与 `CHROME_DEVTOOLS_MCP_CLI` 常量一致）；
+> 换版本时查 `node_modules/chrome-devtools-mcp/package.json` 的 `bin` 字段，或 `node <pkg>/dist/...`，并同步 `CHROME_DEVTOOLS_MCP_CLI` 常量 / `OPENPROOF_MCP_CLI` 覆盖变量。
 
 **换机替换**：`OPENPROOF_EXTERNAL_TOOLS_ROOT`（venv 根）、`OPENPROOF_NODE_MODULES`（node playwright）、
 `OPENPROOF_CHROMIUM`（浏览器）、`OPENPROOF_MCP_CLI`（MCP cli.js）均可覆盖生成机路径。
