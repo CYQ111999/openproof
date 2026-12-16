@@ -37,6 +37,8 @@ openproof scan [path] [options]
 | `--output OUTPUT` | `.` | Directory for the two report files, resolved against the current working directory. Created if missing. If it exists and is a file → exit `2`. |
 | `--no-report` | off | Do not write report files. `--output` is then ignored. |
 | `--sarif PATH` | none | Also write the same findings as a SARIF 2.1.0 JSON file at `PATH` (local file only; nothing is uploaded). Parent directories are created. Written even with `--no-report`. Path privacy follows `--include-path`; a clean scan emits `results: []`. If `PATH` is an existing directory → exit `2`; a write failure exits `5`. |
+| `--baseline PATH` | none | Write a local, checksum-sealed JSON snapshot of this scan's real findings. Each row has a stable SHA-256 `id` from canonical rule, safe relative path, line, severity and the digest of the exact source line. No secret literal or absolute path by default; `--include-path` writes the absolute file path but the `id` stays relative. A write failure exits `5` and leaves no partial file. Mutually exclusive with `--since-baseline` (both together → exit `2`), and `PATH` must not be an existing directory (exit `2`). |
+| `--since-baseline PATH` | none | Load and verify a baseline before scanning. Findings whose ID is in it are moved to `checks.<name>.metrics.since_baseline_known_findings` with `status: known` and do not reach the gate; only new IDs do. Known rows stay visible in JSON/Markdown reports and the risk is recomputed from remaining findings. Clean/no-new scans exit `0`. Missing, malformed, unsupported-schema or checksum-mismatched files exit `5` with no reports written (fail closed). `PATH` must not be a directory (exit `2`). |
 | `--fail-on {none,low,medium,high,critical}` | `critical` | Exit `1` when any finding is at or above this severity. `none` disables the findings gate only; `ERROR` still yields `4`. |
 | `--fail-on-incomplete` | off | Also exit `4` when gate checks were `SKIPPED`. |
 | `--include-path` | off | Keep absolute local paths in reports (default: redacted). |
@@ -50,12 +52,12 @@ Unknown options and invalid values are rejected by argparse with exit `2`.
 |---|---|
 | `0` | scan completed, nothing reached the blocking threshold |
 | `1` | scan completed, at least one finding reached the threshold |
-| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file, `--sarif` is a directory |
+| `2` | usage error: bad argument, missing path, path is not a directory, `--output` is a file, `--sarif` is a directory, a baseline path is a directory, or both baseline flags are used |
 | `3` | the scan itself failed (internal error) |
 | `4` | the audit could not confirm safety (a check `ERROR`, a `FAIL` with no finding, or skipped checks with `--fail-on-incomplete`) |
-| `5` | the scan finished but the reports (or SARIF file) could not be written |
+| `5` | the scan finished but the reports (SARIF or baseline file) could not be written, **or** `--since-baseline` could not be verified before the scan |
 
-Precedence: `2` → `3` → `5` → `1` → `4` → `0`.
+Precedence: `2` → `5` (baseline verification, before scanning) → `3` → `5` (file writing) → `1` → `4` → `0`.
 
 ## 11.6 stdout / stderr contract
 
@@ -81,6 +83,15 @@ openproof scan . --no-report
 openproof scan . --include-path
 openproof scan . --sarif reports/openproof.sarif
 openproof scan . --no-report --sarif reports/openproof.sarif
+openproof scan . --baseline openproof-baseline.json
+openproof scan . --since-baseline openproof-baseline.json
+```
+
+A typical two-run workflow is:
+
+```bash
+openproof scan . --baseline openproof-baseline.json       # accept current findings
+openproof scan . --since-baseline openproof-baseline.json  # gate on new findings
 ```
 
 ## 11.8 Library use

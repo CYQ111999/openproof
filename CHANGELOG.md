@@ -39,6 +39,22 @@ All notable changes to OpenProof are documented here. The format follows
   finding (`1`, matching SARIF result) and default path privacy (no absolute
   workspace path or secret literal in SARIF). README (EN/ZH) and the CI/CD guides
   (EN/ZH) document usage and the optional code-scanning handoff.
+- **Signed baseline / new findings only (`--baseline` / `--since-baseline`).**
+  `--baseline PATH` writes a local JSON snapshot of the current real findings;
+  each row carries a stable SHA-256 `id` derived from the canonical rule, a
+  safe relative path, line, severity and a digest of the exact source line, so
+  no secret literal or local absolute path is stored by default. The document
+  is sealed with a canonical SHA-256 checksum (integrity, not authentication);
+  `--since-baseline PATH` verifies it before scanning, keeps matching IDs as
+  `status: known` in report metrics and lets only genuinely new IDs reach the
+  gate. Clean/no-new scans exit `0`; missing, malformed, unsupported-schema or
+  tampered baselines fail closed with exit `5` and no reports. The flags are
+  mutually exclusive and baseline writes reuse the staged atomic writer;
+  `--include-path` is the only switch that adds an absolute file path, while
+  IDs remain relative. Added `tests/test_signed_baseline.py` (11 real-fixture
+  tests). README (EN/ZH), CLI reference (EN/ZH) and the adoption register §13
+  document usage and attribution. Inspired by Yelp/detect-secrets
+  (Apache-2.0) hash-based finding identity; no upstream source was copied.
 
 ## [0.1.0rc1] - 2026-12-10
 

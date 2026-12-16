@@ -23,6 +23,10 @@ from .models import CheckStatus
 from .privacy import redact_result
 from .scanner import run_scan
 from .report_generator import redact_result_secrets, write_reports, write_sarif
+from .signed_baseline import (
+    SignedBaselineError, apply_since_baseline, build_baseline, load_baseline,
+    write_baseline,
+)
 
 
 STATUS_LABEL = {
@@ -55,6 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Also write findings as a SARIF 2.1.0 JSON file at PATH "
                            "(local file only; written even with --no-report, "
                            "nothing is uploaded)")
+    baseline_group = scan.add_mutually_exclusive_group()
+    baseline_group.add_argument("--baseline", metavar="PATH", default=None,
+                                help="Write a checksum-sealed JSON baseline of "
+                                     "this scan's real findings (local only)")
+    baseline_group.add_argument("--since-baseline", metavar="PATH", default=None,
+                                help="Only report findings not present in this "
+                                     "baseline; known findings stay in report "
+                                     "metrics and do not block the gate")
     scan.add_argument("--fail-on", choices=list(FAIL_ON_LEVELS), default=DEFAULT_FAIL_ON,
                       help="Exit 1 when a finding at or above this severity exists "
                            "(default: critical). 'none' disables the findings gate.")
@@ -337,6 +349,25 @@ def main(argv: List[str] = None) -> int:
             print(f"error: SARIF output path is a directory: {sarif_path}",
                   file=sys.stderr)
             return USAGE
+        baseline_path = Path(args.baseline).resolve() if args.baseline else None
+        if baseline_path is not None and baseline_path.exists() and baseline_path.is_dir():
+            print(f"error: baseline output path is a directory: {baseline_path}",
+                  file=sys.stderr)
+            return USAGE
+        since_path = Path(args.since_baseline).resolve() if args.since_baseline else None
+        if since_path is not None and since_path.is_dir():
+            print(f"error: baseline input path is a directory: {since_path}",
+                  file=sys.stderr)
+            return USAGE
+        since_document = None
+        if since_path is not None:
+            try:
+                since_document = load_baseline(since_path)
+            except SignedBaselineError as exc:
+                print(f"error: baseline verification failed: {exc}", file=sys.stderr)
+                print(f"  exit {REPORT_FAILED} means: no trustworthy baseline "
+                      "was available for the gate.", file=sys.stderr)
+                return REPORT_FAILED
 
         try:
             result = run_scan(str(path), base=args.base,
@@ -346,6 +377,25 @@ def main(argv: List[str] = None) -> int:
             # "usage error" (2) and from "we scanned and found nothing" (0).
             print(f"error: scan failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             return SCAN_FAILED
+
+        write_error = None
+        baseline_error = None
+        baseline_written = None
+        written: List[Path] = []
+        since_stats = None
+        # Snapshot/filter the REAL findings before any privacy rewrite. The
+        # baseline itself stores only digests and a safe relative path.
+        if baseline_path is not None:
+            try:
+                document = build_baseline(result, path,
+                                          include_path=args.include_path)
+                write_baseline(baseline_path, document)
+                baseline_written = baseline_path
+            except SignedBaselineError as exc:
+                baseline_error = str(exc)
+        if since_document is not None:
+            since_stats = apply_since_baseline(result, since_document, path)
+
         # Redact secrets in tool output / messages before ANY output path
         # (terminal summary, JSON on stdout, report files).
         redact_result_secrets(result)
@@ -358,8 +408,6 @@ def main(argv: List[str] = None) -> int:
             # the terminal summary, the Markdown report and the JSON output.
             redact_result(result, path)
 
-        write_error = None
-        written = []
         if not args.no_report:
             try:
                 if sarif_path is not None:
@@ -397,6 +445,12 @@ def main(argv: List[str] = None) -> int:
                 print("Report generated:")
                 for p in written:
                     print(f"  - {_display_path(p)}")
+            if baseline_written is not None:
+                print(f"Baseline written: {_display_path(baseline_written)}")
+            if since_stats is not None:
+                print(f"Baseline (since): raw {since_stats['raw_findings']}, "
+                      f"known {since_stats['known']}, new {since_stats['new']} "
+                      "(known findings stay in the report; only new ones block)")
 
         # The decision is taken AFTER the reports are on disk: a non-zero exit
         # code must never cost the user their evidence.
@@ -417,6 +471,11 @@ def main(argv: List[str] = None) -> int:
             # artifacts is broken regardless of what the findings said. The gate
             # verdict is still printed above, so the finding is not lost.
             _print_report_failure(write_error, decision)
+            return REPORT_FAILED
+        if baseline_error is not None:
+            print(f"error: baseline NOT written: {baseline_error}", file=sys.stderr)
+            print(f"  exit {REPORT_FAILED} means: the scan completed but the "
+                  "baseline evidence could not be saved.", file=sys.stderr)
             return REPORT_FAILED
         return decision.code
 

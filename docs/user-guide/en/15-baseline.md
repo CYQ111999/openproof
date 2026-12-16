@@ -148,4 +148,28 @@ A baseline that suppresses everything with no `reason`, or that silently drops
 findings without an `acknowledged_findings` record, is not how this feature
 works. If you see findings vanish without such a record, treat it as a bug.
 
+## New-findings-only mode (separate from the allowlist)
+
+The project-local allowlist above acknowledges chosen findings in one project.
+For a portable "what did the AI add this time?" gate, use the signed snapshot
+instead:
+
+```bash
+openproof scan . --baseline openproof-baseline.json
+openproof scan . --since-baseline openproof-baseline.json --output reports
+```
+
+The snapshot stores a stable SHA-256 `id` per real finding (canonical rule,
+safe relative path, line, severity and a digest of the exact source line), its
+rule/severity/location and a canonical checksum. By default it contains no
+absolute local path and no secret literal; `--include-path` adds the absolute
+file path but IDs stay relative. A second scan removes known IDs from the
+blocking findings, records them under
+`checks.<name>.metrics.since_baseline_known_findings` with `status: known`, and
+recomputes risk from what remains. A mismatch, malformed JSON or unsupported
+schema exits `5` before scanning and writes no reports. This checksum is an
+integrity check, not an authentication signature: protect the baseline file
+like any other trusted project configuration. The two flags are mutually
+exclusive. See [CLI reference](11-cli-reference.md) §11.4 for exit codes.
+
 Next: [troubleshooting](14-troubleshooting.md).

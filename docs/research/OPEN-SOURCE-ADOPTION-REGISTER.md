@@ -185,3 +185,22 @@ venv 与 pip 缓存全部落 D 盘；生成机路径为实测参照，**换机�
 `pyproject.toml` 的 `dependencies` 仍为 `[]`，前端 `package.json` 未变。
 Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python playwright wheel 42.7MB 在本机速率需 ~95 分钟；
 该决策仍满足"独立 venv + 子进程 + 零内核依赖"，且工具本体不 import 进内核。
+
+---
+
+## 13. v0.2.0 签名 baseline 采用登记（2026-12-16）
+
+按 [R4 许可与归属](PUBLIC-CONTRIBUTION-GOVERNANCE.md) 逐案登记：本项目只借鉴设计思想，
+未复制上游源码，因此无需追加上游 NOTICE 文件；仍记录来源、commit、许可与参考文件以便追溯。
+
+| 字段 | 登记内容 |
+|---|---|
+| 来源仓库 / commit / 采集日期 | https://github.com/Yelp/detect-secrets · `5e141933554a0b74e7341841f318be21e895339c`（master，2026-04-02）· 采集 2026-12-16 [B] |
+| 许可证 | **Apache-2.0**（仓库根 `LICENSE` 原文 "Apache License Version 2.0, January 2004"，版权行 `Copyright 2017-2018 Yelp Inc.`）[A] |
+| 技术方案 | 把当前已知发现快照为项目本地 JSON baseline；后续扫描只对新发现报警，避免海量历史密钥阻塞 CI。 |
+| 具体参考文件 | `detect_secrets/core/baseline.py`（`create` / `load` / `format_for_output` / `save_to_file`：baseline 的 JSON 快照、版本升级与持久化职责）；`detect_secrets/core/secrets_collection.py`（由 `baseline.py` 引用，承载发现集合的 JSON 归属）[A] |
+| 复制程度 | **仅思想**：只借"哈希身份 + 本地 baseline JSON + 与上次对比"思想；OpenProof 的 `signed_baseline.py` 由标准库 `hashlib`/`json` 独立实现，字段、schema、校验和算法与上游不同，无逐行复制。 |
+| 依赖与安全风险 | 零新增依赖；未安装/未 vendoring 上游包，不执行其代码；baseline 只含规则、相对路径、行号、严重度与内容摘要，不含密钥字面量；顶层 checksum 只检完整性，不冒充认证签名。 |
+| 维护成本 | 上游升级不影响本实现；本仓库维护 `openproof-signed-baseline/1` schema 与测试。若未来格式变更需显式 version bump + 迁移策略。 |
+| NOTICE 要求 | 无代码复制，OpenProof 保持 Apache-2.0；无需追加上游 NOTICE。归属说明留在本登记册、`openproof/signed_baseline.py` 模块 docstring 与 README/docs 中。 |
+| 审核状态 | **已研究，仅思想采用**（符合 R4 逐案复用纪律）；未引入许可证冲突。 |

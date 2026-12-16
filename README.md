@@ -304,6 +304,12 @@ openproof scan . --include-path
 # high-assurance: ignore any project-local baseline (acknowledge nothing)
 openproof scan . --no-baseline
 
+# snapshot this scan's real findings into a sealed local baseline
+openproof scan . --baseline openproof-baseline.json
+
+# later scans: only NEW finding ids block; known ones stay in the report
+openproof scan . --since-baseline openproof-baseline.json
+
 # also write the same findings as a SARIF 2.1.0 file (local only, no upload)
 openproof scan . --sarif reports/openproof.sarif
 ```
@@ -322,6 +328,21 @@ file. OpenProof never uploads anything. To display results in GitHub code
 scanning, upload the generated SARIF file from your own workflow with GitHub's
 `upload-sarif` step (or any SARIF 2.1.0 consumer); the upload workflow/GitHub
 Action is not shipped yet.
+
+`--baseline PATH` and `--since-baseline PATH` are mutually exclusive local-file
+options. The first writes a sealed JSON snapshot of the findings from that scan;
+each row carries a stable SHA-256 `id` (canonical rule, safe relative path,
+line, severity and a digest of the exact source line), the rule, severity,
+relative path, line and content digest. The document has a canonical SHA-256
+`checksum`: a tampered or truncated baseline fails verification with exit `5`
+before the scan runs. A later `--since-baseline` scan removes baseline IDs from
+the blocking findings and records them under
+`checks.<name>.metrics.since_baseline_known_findings` with `status: known`;
+only genuinely new IDs reach the gate. Clean and no-new scans exit `0`. By
+default the baseline contains neither absolute local paths nor secret literals;
+`--include-path` is the only switch that writes the absolute file path, and the
+finding `id` stays relative and comparable across machines. The checksum is an
+integrity check, not an authentication signature.
 
 ### 9. Scan Results
 
@@ -476,6 +497,43 @@ For audits that must not trust any project-local configuration, run
 `acknowledged 0` / `effective == raw`, and leaves risk and exit codes unchanged
 from an unbaselined scan. Full guide:
 [`docs/user-guide/en/15-baseline.md`](docs/user-guide/en/15-baseline.md).
+
+#### New-findings-only mode (`--baseline` / `--since-baseline`)
+
+This is a **different** mechanism from the project-local allowlist above: it
+snapshots real findings into a portable local file and lets a later scan report
+only new ones. It never suppresses a finding outright — known rows move to
+report metrics and remain visible.
+
+```bash
+openproof scan . --baseline openproof-baseline.json
+openproof scan . --since-baseline openproof-baseline.json --output reports
+```
+
+```json
+{
+  "schema": "openproof-signed-baseline/1",
+  "version": 1,
+  "findings": [{
+    "id": "sha256:157fd32964ffa4b2ae77500d8c5161c2",
+    "rule": "aws_access_key",
+    "severity": "CRITICAL",
+    "file": "src/app.py",
+    "line": 1,
+    "content_sha256": "sha256:e58a26ff..."
+  }],
+  "checksum_algorithm": "sha256",
+  "checksum": "sha256:46fbb0f9..."
+}
+```
+
+The two flags are mutually exclusive (exit `2` if both are used). A missing,
+malformed, schema-incompatible or checksum-mismatched baseline exits `5` and
+writes no reports — there is no silent "treat everything as new" fallback.
+Baseline writes use the same staged/atomic report writer as the other outputs.
+The design borrows the hash-based finding identity idea from Yelp/detect-secrets
+(Apache-2.0); no upstream source was copied. See the
+[adoption register](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §13.
 
 ### 14. CI/CD Integration
 
@@ -966,6 +1024,12 @@ openproof scan . --include-path
 # 高保障场景：忽略任何项目本地 baseline（不认可任何内容）
 openproof scan . --no-baseline
 
+# 把本次扫描的真实发现快照写入本地签名 baseline
+openproof scan . --baseline openproof-baseline.json
+
+# 后续扫描：只有新增发现阻断；已知发现仍保留在报告中
+openproof scan . --since-baseline openproof-baseline.json
+
 # 同时把同一批发现写成 SARIF 2.1.0 文件（仅本地，不上传）
 openproof scan . --sarif reports/openproof.sarif
 ```
@@ -981,6 +1045,17 @@ openproof scan . --sarif reports/openproof.sarif
 上传任何数据。若要在 GitHub code scanning 中显示结果，请在你自己的 workflow
 里用 GitHub 的 `upload-sarif` 步骤（或任意 SARIF 2.1.0 消费方）上传生成的
 文件；本仓库尚未提供上传 workflow 或 GitHub Action。
+
+`--baseline PATH` 与 `--since-baseline PATH` 是互斥的本地文件选项。前者把当次
+扫描的真实发现写入带校验和的 JSON 快照；每条记录含稳定的 SHA-256 `id`（由规范
+化规则、安全相对路径、行号、严重度、命中行内容摘要组成）、规则、严重度、相对
+路径、行号和内容摘要。文档顶层有规范化 SHA-256 `checksum`：baseline 被篡改或
+截断时，扫描开始前即以退出 `5` 拒绝。后续 `--since-baseline` 扫描会把 baseline
+中已有的 ID 从阻断发现中移除，并以 `status: known` 记录在
+`checks.<name>.metrics.since_baseline_known_findings`；只有新的 ID 进入门禁。
+干净或无新增扫描退出 `0`。默认 baseline 不含本机绝对路径和密钥字面量；只有
+`--include-path` 会写入绝对文件路径，而 finding `id` 始终使用相对路径，跨机器
+可比。该 checksum 是完整性校验，不是身份认证签名。
 
 ### 9. 扫描结果
 
@@ -1123,6 +1198,40 @@ openproof scan . --base v1.4.0   # 对比某个 tag
 `acknowledged 0` / `effective == raw`，风险与退出码与未使用 baseline 的扫描
 完全一致。完整指南：
 [`docs/user-guide/zh/15-baseline.md`](docs/user-guide/zh/15-baseline.md)。
+
+#### 只报告新增发现（`--baseline` / `--since-baseline`）
+
+这与上面的项目本地认可清单是**两套不同机制**：本机制把真实发现快照成本地
+文件，后续扫描只报告新增项。它不会直接删除发现——已知项移入报告 metrics，
+仍然可见。
+
+```bash
+openproof scan . --baseline openproof-baseline.json
+openproof scan . --since-baseline openproof-baseline.json --output reports
+```
+
+```json
+{
+  "schema": "openproof-signed-baseline/1",
+  "version": 1,
+  "findings": [{
+    "id": "sha256:157fd32964ffa4b2ae77500d8c5161c2",
+    "rule": "aws_access_key",
+    "severity": "CRITICAL",
+    "file": "src/app.py",
+    "line": 1,
+    "content_sha256": "sha256:e58a26ff..."
+  }],
+  "checksum_algorithm": "sha256",
+  "checksum": "sha256:46fbb0f9..."
+}
+```
+
+两个参数互斥（同时使用退出 `2`）。baseline 缺失、非法 JSON、schema 不兼容或
+校验和不匹配都会在扫描前退出 `5` 且不写报告——没有"静默当作全是新增"的
+回退。baseline 写入沿用其他报告的分阶段原子写。该设计借鉴
+Yelp/detect-secrets（Apache-2.0）的哈希身份思想，未复制上游源码；见
+[采用登记册](docs/research/OPEN-SOURCE-ADOPTION-REGISTER.md) §13。
 
 ### 14. CI/CD 集成
 

@@ -134,4 +134,23 @@ jq '.checks.secrets.metrics | {status: .baseline_status,
 `acknowledged_findings` 记录的 baseline，不符合这个特性的工作方式。
 如果你看到发现无缘无故消失且没有这样的记录，请把它当作 bug。
 
+## 只报告新增发现（与认可清单不同的机制）
+
+上面的项目本地认可清单用于在一个项目中认可指定发现。若要得到可移植的
+"这次 AI 新增了什么？"门禁，请使用签名快照：
+
+```bash
+openproof scan . --baseline openproof-baseline.json
+openproof scan . --since-baseline openproof-baseline.json --output reports
+```
+
+快照为每条真实发现保存稳定的 SHA-256 `id`（由规范化规则、安全相对路径、
+行号、严重度、命中行内容摘要组成），以及规则/严重度/位置和规范化校验和。
+默认不含本机绝对路径和密钥字面量；`--include-path` 会加入绝对文件路径，
+但 ID 仍用相对路径。第二次扫描把已知 ID 从阻断发现中移除，以 `status: known`
+记录在 `checks.<name>.metrics.since_baseline_known_findings`，并按剩余发现
+重算风险。校验和不符、JSON 非法或 schema 不支持会在扫描前退出 `5` 且不写报告。
+该校验和是完整性校验，不是身份认证签名：请像保护其他可信项目配置一样保护
+baseline 文件。两个参数互斥。退出码见 [CLI 参考](11-cli-reference.md) §11.4。
+
 下一步：[故障排查](14-troubleshooting.md)。
