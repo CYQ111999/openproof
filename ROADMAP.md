@@ -58,10 +58,15 @@
       rebase miss), and `--format pr-comment` renders a redacted Markdown
       comment locally with no GitHub API call. Real git fixtures pass; all CI
       and action-smoke jobs passed on `d106b7d` (runs 49784430349 / 49784430536).
+- [x] **Agent verification hook.** `openproof install-hook` is an explicit,
+      idempotent, reversible opt-in; `openproof hook` reuses `scan --since HEAD
+      --format pr-comment --no-report`, so changed-file scope, redaction and
+      exit codes are the same code as PR mode. Findings block the commit.
+      Real git fixtures (including a real `git commit`) pass; all six CI jobs
+      passed on `17cd910` (runs 49817262127 / 49817262051).
 
 ## Later (v0.3+)
 
-5. AI-Agent verification hook: run OpenProof automatically after an agent edits code.
 6. Plugin mechanism for custom analyzers (third-party check modules).
 7. More languages: Rust (clippy), Java (spotbugs), Ruby (brakeman).
 8. Multi-project batch scanning via a config file.
@@ -164,10 +169,14 @@
       pr-comment` 在本地渲染脱敏 Markdown 评论，不调用 GitHub API。真实 git 夹具
       通过；`d106b7d` 的 CI 与 action-smoke 全部 job 成功（runs 49784430349 /
       49784430536）。
+- [x] **Agent 验证钩子。** `openproof install-hook` 是显式、幂等、可逆的启用动作；
+      `openproof hook` 复用 `scan --since HEAD --format pr-comment --no-report`，
+      因此变更范围、脱敏和退出码与 PR 模式是同一份代码。命中发现即拒绝提交。
+      真实 git 夹具（含真实 `git commit`）通过；`17cd910` 的 6 个 CI job 全绿
+      （runs 49817262127 / 49817262051）。
 
 ## 后续（v0.3+）
 
-5. AI agent 验证钩子：agent 改完代码后自动运行 OpenProof。
 6. 插件机制，支持自定义分析器（第三方检查模块）。
 7. 更多语言：Rust（clippy）、Java（spotbugs）、Ruby（brakeman）。
 8. 通过配置文件实现多项目批量扫描。

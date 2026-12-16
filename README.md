@@ -821,9 +821,10 @@ Planned work, highest value first (full list in [`ROADMAP.md`](ROADMAP.md)):
 3. Scan history so a second run shows *new* findings (the project-local
    baseline for known test secrets already exists — see [§13](#13-baseline)).
 4. PR-comment mode and `--since <sha>`.
+5. Agent verification hook: block a commit when changed files contain findings.
 
-Later: AI-agent verification hook, plugin mechanism for custom analyzers, more
-languages (Rust, Java, Ruby), multi-project batch scanning.
+Later: plugin mechanism for custom analyzers, more languages (Rust, Java, Ruby),
+multi-project batch scanning.
 
 ### 19. Contributing
 
@@ -1581,9 +1582,9 @@ OpenProof 无法保护你免受 `PATH` 上被篡改的分析器影响，报告�
 3. 扫描历史，让第二次运行显示*新增*发现（针对已知测试密钥的项目本地 baseline
    已经存在——见 [§13](#13-baseline)）。
 4. PR 评论模式和 `--since <sha>`。
+5. Agent 验证钩子：变更文件命中发现时拒绝提交。
 
-后续：AI agent 验证钩子、自定义分析器插件机制、更多语言（Rust、Java、Ruby）、
-多项目批量扫描。
+后续：自定义分析器插件机制、更多语言（Rust、Java、Ruby）、多项目批量扫描。
 
 ### 19. 贡献
 
