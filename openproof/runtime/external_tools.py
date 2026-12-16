@@ -419,9 +419,12 @@ def run(subject, run_dir):
         "    pattern: eval(...)\\n",
         encoding="utf-8",
     )
+    exe = Path(sys.executable).with_name("semgrep.exe" if os.name == "nt" else "semgrep")
+    if not exe.is_file():
+        raise RuntimeError("semgrep executable not found: " + str(exe))
     proc = subprocess.run(
-        [sys.executable, "-m", "semgrep", "scan", "--config", str(rule),
-         "--json", "--quiet", str(subject)],
+        [str(exe), "scan", "--config", str(rule), "--json", "--quiet",
+         "--metrics=off", str(subject)],
         capture_output=True, text=True, timeout=240,
     )
     if proc.returncode not in (0, 1):
