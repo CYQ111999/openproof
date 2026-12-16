@@ -73,12 +73,19 @@
       tests pass; all six CI jobs passed on `fe2cdf7` (runs 49822442676 /
       49822442604).
 
+- [x] **Multi-project batch scanning.** `openproof batch` takes explicit paths
+      or a UTF-8 `--targets` manifest, scans each target in isolation with
+      bounded concurrency (`1..8`), and emits a deterministic redacted
+      `openproof.batch/1.0` summary in text/JSON/explain/SARIF. Failures are
+      recorded, never silently passed; blocking findings outrank incomplete
+      targets. 16 real-fixture tests (10 subtests) pass; all six CI jobs passed
+      on `77f629d` (runs 49828211857 / 49828211784).
+
 ## Later (v0.3+)
 
 6. Plugin mechanism for custom analyzers (third-party check modules).
 7. More languages: Rust (clippy), Java (spotbugs), Ruby (brakeman).
-8. Multi-project batch scanning via a config file.
-9. sarif-trend dashboard (local HTML) for quality over time.
+8. sarif-trend dashboard (local HTML) for quality over time.
 
 ## Deferred — presentation & storytelling (after the feature set is stable)
 
@@ -189,12 +196,17 @@
       现有格式、schema 与退出码均不变。六项真实夹具测试通过；`fe2cdf7` 的 6 个 CI job
       全绿（runs 49822442676 / 49822442604）。
 
+- [x] **多项目批量扫描。** `openproof batch` 接收显式路径或 UTF-8 `--targets`
+      清单，以有上限的并发（`1..8`）隔离扫描每个目标，输出确定性、脱敏的
+      `openproof.batch/1.0` 汇总，支持 text/JSON/explain/SARIF。失败如实记录，
+      绝不静默 PASS；阻断发现优先于不完整目标。16 项真实夹具测试（10 个子测试）通过；
+      `77f629d` 的 6 个 CI job 全绿（runs 49828211857 / 49828211784）。
+
 ## 后续（v0.3+）
 
 6. 插件机制，支持自定义分析器（第三方检查模块）。
 7. 更多语言：Rust（clippy）、Java（spotbugs）、Ruby（brakeman）。
-8. 通过配置文件实现多项目批量扫描。
-9. sarif-trend 仪表盘（本地 HTML），展示质量随时间的变化。
+8. sarif-trend 仪表盘（本地 HTML），展示质量随时间的变化。
 
 ## 延后 —— 展示与传播（待功能集稳定后）
 
