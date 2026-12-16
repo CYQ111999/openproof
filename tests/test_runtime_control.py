@@ -70,10 +70,20 @@ def _wait_for(predicate, timeout=12.0):
 
 
 def _count(path: Path) -> int:
-    try:
-        return int(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return -1
+    """Read a heartbeat counter without tripping over an in-place rewrite.
+
+    The child rewrites the file with ``write_text`` (truncate then write), so
+    a concurrent read can observe an empty or partial file. Retry briefly
+    rather than reporting a transient read as a lost heartbeat.
+    """
+    deadline = time.time() + 1.0
+    while True:
+        try:
+            return int(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            if time.time() >= deadline:
+                return -1
+            time.sleep(0.01)
 
 
 def test_cancel_terminates_the_process_tree_and_records_a_terminal_state(home, tmp_path):
@@ -132,7 +142,9 @@ def test_cancel_terminates_the_process_tree_and_records_a_terminal_state(home, t
         at_finish = _count(mods / "heartbeat")
         time.sleep(1.2)
         assert _count(mods / "heartbeat") == at_finish, "child process survived cancellation"
-        assert _count(outsider_dir / "heartbeat") > outsider_before, "unrelated process was killed"
+        assert _wait_for(
+            lambda: _count(outsider_dir / "heartbeat") > outsider_before
+        ), "unrelated process was killed"
 
         event_types = [e["event_type"] for e in bus.query(home, task_id=task_id, limit=None)]
         assert "task.cancel_requested" in event_types
