@@ -187,6 +187,21 @@ the gate to changed files and never suppresses an in-scope finding. Paths and
 credential-shaped text are sanitized again here even if `--include-path` was
 set. Nothing is uploaded. See [18-explainability.md](18-explainability.md).
 
+### Built-in credential rule ids (no new flag)
+
+The built-in `secrets` detector is additive: it also reports real credentials
+in `.env`, YAML/JSON/TOML/INI/properties config, CI variable files and
+hardcoded assignments in common languages. No CLI flag was added — these rules
+run as part of a normal `scan`, `batch` or `hook`. Token rules that can appear
+as `rule.category` / SARIF `ruleId`: `stripe_live_key`, `anthropic_api_key`,
+`npm_access_token`, `gitlab_pat`, `sendgrid_api_key`, `google_oauth_token`.
+Heuristic assignment rules (always `MEDIUM/possible`):
+`config_credential_assignment`, `code_hardcoded_secret`. Their severity basis
+in `explain` names `built-in multi-language rule '<id>'`. Placeholder / example
+values and test fixtures never upgrade to high confidence; all evidence is
+redacted. Exit codes, schemas and existing rule results are unchanged. See
+[21-multi-language-rules.md](21-multi-language-rules.md).
+
 ## 11.11 Batch scanning (`batch`)
 
 ```text

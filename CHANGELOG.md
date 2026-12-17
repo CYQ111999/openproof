@@ -12,6 +12,22 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Multi-language & configuration credential rules.** The built-in detector
+  now also recognises real credentials in `.env`, YAML/JSON/TOML/INI/properties
+  config, CI variable files and hardcoded assignments across common languages.
+  New high-confidence token rules: `stripe_live_key`, `anthropic_api_key`,
+  `npm_access_token`, `gitlab_pat`, `sendgrid_api_key`, `google_oauth_token`.
+  New heuristic assignment rules: `config_credential_assignment`,
+  `code_hardcoded_secret` (always `MEDIUM/possible`). False-positive control is
+  the design focus: placeholder/example/template values are dropped or
+  downgraded, test/fixture paths lose one severity grade, and a Shannon-entropy
+  floor plus sequence checks reject filler — so the default `critical` gate is
+  never raised by a heuristic. All rules are stdlib-only, independently written
+  (no copied rule pack), additive, and resolved by `explain` and SARIF rule ids.
+  New `openproof/multilang_rules.py` and `tests/test_multilang_rules.py` (37
+  real-fixture tests); bilingual README, CLI reference, guide 21 and adoption
+  register §19 included. Every existing rule, output schema and exit code is
+  unchanged.
 - **Local history and trends.** New explicit `openproof history record|aggregate|clear`
   commands turn existing real scan/batch/explain JSON into redacted local JSONL
   records (`openproof.history/1.0`) and a deterministic, timestamp-free
@@ -343,6 +359,17 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **多语言与配置凭证规则。** 内置检测器现在还能识别 `.env`、YAML/JSON/TOML/INI/properties
+  配置、CI 变量文件以及常见语言硬编码赋值中的真实凭证。新增高置信 token 规则：
+  `stripe_live_key`、`anthropic_api_key`、`npm_access_token`、`gitlab_pat`、
+  `sendgrid_api_key`、`google_oauth_token`；新增启发式赋值规则：
+  `config_credential_assignment`、`code_hardcoded_secret`（一律 `MEDIUM/possible`）。
+  设计重点是误报控制：placeholder / 示例 / 模板值被丢弃或降级，测试 / 夹具路径降低一个
+  严重度等级，Shannon 熵下限与序列检测剔除填充值——因此启发式永远不会抬高默认的
+  `critical` 门禁。所有规则仅用标准库、独立编写（未复制规则包）、为增量式，并可由
+  `explain` 与 SARIF rule id 解析。新增 `openproof/multilang_rules.py` 与
+  `tests/test_multilang_rules.py`（37 项真实夹具测试）；含双语 README、CLI 参考、
+  新指南 21 与采用登记册 §19。每条既有规则、输出 schema 与退出码均不变。
 - **本地历史与趋势。** 新增显式 `openproof history record|aggregate|clear` 命令，
   把已有的真实 scan/batch/explain JSON 转为脱敏本地 JSONL 记录
   （`openproof.history/1.0`）与确定性、无生成时间戳的 `openproof.trends/1.0`

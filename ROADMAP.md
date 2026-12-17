@@ -88,6 +88,12 @@
       rules and target comparison; data is local-only and never uploaded.
       10 real-fixture tests and 8 browser checks pass; all six CI jobs passed on
       `4d8bce0` (runs 49839344729 / 49839344684).
+- [ ] **Multi-language & config credential rules.** Additive built-in rules for
+      real credentials in `.env`, YAML/JSON/TOML/INI/properties config, CI
+      variable files and common-language hardcoded assignments. Six
+      high-confidence token rules and two `MEDIUM/possible` heuristic rules,
+      with placeholder/test-fixture downgrade and an entropy floor to keep
+      false positives low. 37 real-fixture tests.
 
 ## Later (v0.3+)
 
@@ -214,6 +220,11 @@
       聚合文档。随包 React 工作台新增趋势页（不新增 npm 包），展示时间轴、严重度
       分布、Top 规则与目标对比；数据仅本地、绝不上传。10 项真实夹具测试与 8 项
       浏览器检查通过；`4d8bce0` 的 6 个 CI job 全绿（runs 49839344729 / 49839344684）。
+
+- [ ] **多语言与配置凭证规则。** 增量式内置规则，识别 `.env`、YAML/JSON/TOML/INI/properties
+      配置、CI 变量文件与常见语言硬编码赋值中的真实凭证。6 条高置信 token 规则与 2 条
+      `MEDIUM/possible` 启发式规则，配合占位符/测试夹具降级与熵下限控制误报。
+      37 项真实夹具测试通过。
 
 ## 后续（v0.3+）
 

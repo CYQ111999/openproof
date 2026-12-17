@@ -177,6 +177,18 @@ basis、confidence、`blocks_gate_at_current_threshold`）、`message`、脱敏�
 文本，即使设置了 `--include-path` 也一样。不上传任何内容。见
 [18-explainability.md](18-explainability.md)。
 
+### 内置凭证规则 id（无新增参数）
+
+内置 `secrets` 检测器是增量式的：还能报告 `.env`、YAML/JSON/TOML/INI/properties 配置、
+CI 变量文件以及常见语言硬编码赋值中的真实凭证。没有新增 CLI 参数——这些规则作为普通
+`scan`、`batch` 或 `hook` 的一部分运行。可作为 `rule.category` / SARIF `ruleId` 出现的 token 规则：
+`stripe_live_key`、`anthropic_api_key`、`npm_access_token`、`gitlab_pat`、
+`sendgrid_api_key`、`google_oauth_token`。启发式赋值规则（一律 `MEDIUM/possible`）：
+`config_credential_assignment`、`code_hardcoded_secret`。它们在 `explain` 中的严重度依据会标明
+`built-in multi-language rule '<id>'`。placeholder / 示例值与测试夹具不会升级为高置信，
+所有证据均经脱敏。退出码、schema 与既有规则结果不变。见
+[21-multi-language-rules.md](21-multi-language-rules.md)。
+
 ## 11.11 批量扫描（`batch`）
 
 ```text

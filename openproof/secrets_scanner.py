@@ -33,6 +33,7 @@ from .utils import (
     tool_version,
 )
 from .git_analyzer import analyze as git_analyze
+from . import multilang_rules
 
 
 # (name, regex, severity, confidence, description)
@@ -376,6 +377,14 @@ def scan(project_path: str, changed_files: Optional[List[str]] = None) -> CheckR
             file_findings.extend(
                 f for f in _scan_dotenv(text, rel) if f.line not in flagged_lines
             )
+        # Additive multi-language / config rules. Existing findings always win
+        # a shared line (no double-report); these only add NEW categories and
+        # never re-score or remove an existing finding.
+        claimed = {f.line for f in file_findings}
+        file_findings.extend(
+            f for f in multilang_rules.scan_multilang(text, rel)
+            if f.line not in claimed
+        )
         findings.extend(file_findings)
 
     if scanned == 0:

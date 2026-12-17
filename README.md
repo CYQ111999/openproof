@@ -70,6 +70,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
     - [13.3 Result explainability (`--format explain`)](#133-result-explainability---format-explain)
     - [13.4 Batch scanning (`batch`)](#134-batch-scanning-batch)
     - [13.5 Local history & trends](#135-local-history--trends)
+    - [13.6 Multi-language & config credential rules](#136-multi-language--config-credential-rules)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -704,6 +705,26 @@ finding text. Corrupt lines are skipped and counted; empty history produces an
 honest empty document. Nothing is uploaded and no network service is called.
 See the [history & trends guide](docs/user-guide/en/20-history-trends.md).
 
+#### 13.6 Multi-language & config credential rules
+
+The built-in detector also recognises real credentials in `.env`, YAML / JSON
+/ TOML / INI / properties config, CI variable files (`.github/workflows/*.yml`,
+`.gitlab-ci.yml`) and hardcoded assignments in common languages. These rules
+are **additive**: every existing rule, output schema and exit code stays the
+same. New token rules cover Stripe live keys, Anthropic, npm, GitLab PAT,
+SendGrid and Google OAuth; heuristic assignment rules cover credential-shaped
+keys in snake_case, camelCase, SCREAMING_SNAKE and kebab-case.
+
+False positives are controlled deliberately: placeholder / example / template
+values are dropped (or downgraded to `possible`), test & fixture paths are
+downgraded one severity grade, and a Shannon-entropy floor plus sequence checks
+reject filler such as `passwordpassword` or `abcdefghijklmnop`. Assignment
+findings are always `MEDIUM/possible`, so the default `critical` gate is never
+raised by a heuristic. Evidence is redacted through the same chain as every
+other finding — no full secret, no absolute path, no upload. New rule ids are
+resolved by `--format explain` and appear as SARIF `ruleId`s.
+See the [multi-language rules guide](docs/user-guide/en/21-multi-language-rules.md).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -982,6 +1003,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
     - [13.3 结果可解释性（`--format explain`）](#133-结果可解释性format-explain)
     - [13.4 批量扫描（`batch`）](#134-批量扫描batch)
     - [13.5 本地历史与趋势](#135-本地历史与趋势)
+    - [13.6 多语言与配置凭证规则](#136-多语言与配置凭证规则)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1555,6 +1577,21 @@ openproof history clear --dir .workbench/history --yes
 密钥字面量或原始发现文本。损坏行会被跳过并计数；空历史输出诚实的空文档。
 不上传任何内容，不调用任何网络服务。见
 [历史与趋势指南](docs/user-guide/zh/20-history-trends.md)。
+
+#### 13.6 多语言与配置凭证规则
+
+内置检测器还能识别 `.env`、YAML / JSON / TOML / INI / properties 配置、CI 变量文件
+（`.github/workflows/*.yml`、`.gitlab-ci.yml`）中的真实凭证，以及常见语言里的硬编码赋值。
+这些规则是**增量式（additive）**的：每条既有规则、输出 schema 与退出码都保持不变。新增 token
+规则覆盖 Stripe live key、Anthropic、npm、GitLab PAT、SendGrid 与 Google OAuth；启发式赋值规则
+覆盖 snake_case、camelCase、SCREAMING_SNAKE 与 kebab-case 形态的凭证键名。
+
+误报被有意识地控制：placeholder / 示例 / 模板值会被丢弃（或降级为 `possible`），测试与夹具路径
+降低一个严重度等级，Shannon 熵下限与序列检测会剔除 `passwordpassword`、`abcdefghijklmnop`
+一类的填充值。赋值类发现一律为 `MEDIUM/possible`，因此启发式规则永远不会抬高默认的
+`critical` 门禁。证据与所有其他发现走同一条脱敏链——不含完整密钥、不含绝对路径、不上传。
+新规则 id 可被 `--format explain` 解释，并作为 SARIF `ruleId` 出现。
+见[多语言规则指南](docs/user-guide/zh/21-multi-language-rules.md)。
 
 ### 14. CI/CD 集成
 

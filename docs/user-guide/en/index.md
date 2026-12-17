@@ -34,6 +34,7 @@ Every command on these pages was checked against the actual CLI of
 | 18 | [Result explainability](18-explainability.md) | you need to know why a finding fired and how to verify or suppress it |
 | 19 | [Batch scanning](19-batch-scanning.md) | you need to scan many local projects in one isolated, deterministic run |
 | 20 | [Local history & trends](20-history-trends.md) | you need a local, upload-free trend view built from real scan output |
+| 21 | [Multi-language & config rules](21-multi-language-rules.md) | you need credentials in .env, YAML/JSON/TOML, CI variables or hardcoded assignments detected without new false positives |
 
 ## The 30-second version
 

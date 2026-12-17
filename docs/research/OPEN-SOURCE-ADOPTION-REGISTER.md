@@ -281,3 +281,19 @@ Playwright 采用 node 包 + 现成 Chrome（非 Python wheel），因 Python pl
 | 设计来源 | 完全由 OpenProof 自身既有组件推导：`scan`/`batch`/`explain` 的真实 JSON 输出、`exit_codes.evaluate` 门禁、`privacy.sanitize_text` + `utils.redact_secrets_in_text` 脱敏链、既有 `web/src/components/ui/charts.tsx` 的 Spectrum/Legend/Meter 与统一 `nav.ts` 导航表。图表用原生 SVG + 既有组件，未引入图表库。 |
 | 为什么无需上游归属 | 历史 schema `openproof.history/1.0`、聚合 schema `openproof.trends/1.0`、原子写/损坏降级规则、趋势页布局与字段映射均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
 | 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。历史层只读本地 JSON、只写本地 JSONL，不调用 GitHub API、不上传、不写二进制。前端只接受同源相对 `?data=` 路径，拒绝 URL scheme / protocol-relative / 父路径穿越。 |
+
+---
+
+## 19. P2 多语言规则扩展采用登记（2026-12-17）
+
+本轮**没有复用任何外部仓库的源码或设计思想**，按 R4 逐案登记为“无复用”。任务明确允许参考
+detect-secrets / gitleaks 的规则思想，但本轮选择**自行实现**，未读取、未复制、未 vendoring、
+未执行上述或任何其他第三方仓库源码，也未复制其规则库文本。
+
+| 字段 | 登记内容 |
+|---|---|
+| 结论 | **无外部采用（no adoption）**。6 条高置信 token 前缀规则与 2 条启发式赋值规则均由 OpenProof 依据公开凭证格式（Stripe `sk_live_`、Anthropic `sk-ant_`、npm `npm_`、GitLab `glpat-`、SendGrid `SG.`、Google `ya29.`）自行编写；这些前缀是公开文档化的标识，不是受版权限制的规则库内容。 |
+| 设计来源 | 完全由 OpenProof 自身既有组件推导：`secrets_scanner.py` 的 `PATTERNS` 五元组结构与 `PLACEHOLDER_RE` 占位符降级语义、`utils.py` 的 `redact_secret`/`language_of`、`models.py` 的 `Finding`/`Severity`、`explain.py` 的 `_rule_meta` 与 `sarif.py` 的 `tool/category` ruleId 映射。 Shannon 熵下限（3.0 bits/char）依据通用信息论（base64 随机串 >5、hex ≈3.7、自然语言 <3），序列/结构检查为常识性误报控制，均非抄自上游。 |
+| 为什么无需上游归属 | 规则 id、元数据表 `MULTILANG_PATTERNS`/`ASSIGN_RULES`、误报控制词表与启发式均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
+| 复制程度 | **无源码复制、无正则文本复制**。未逐行阅读或引入 detect-secrets / gitleaks 任何规则文件；`openproof/multilang_rules.py` 由标准库 `re`/`math`/`collections` 独立实现。 |
+| 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。规则为 additive：不改动既有 `PATTERNS`/脱敏链/输出 schema/退出码；证据经 `redact_secret` 脱敏，无绝对路径、无完整密钥字面量、无二进制写入、不调用 GitHub API、不上传任何数据。 |

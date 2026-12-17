@@ -78,7 +78,11 @@ def _rule_meta(finding: Finding) -> Optional[Dict[str, Any]]:
                 "description": "credential-looking assignment in a dotenv file",
                 "source_label": "built-in dotenv credential rule",
             }
-        return None
+        # Additive multi-language / config rules carry their own declared
+        # metadata; surface the real source and basis just like built-ins.
+        from . import multilang_rules
+
+        return multilang_rules.find_rule(category)
     if tool == "gitleaks":
         from . import secrets_scanner as detector
 
