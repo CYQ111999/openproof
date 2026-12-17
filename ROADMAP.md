@@ -103,14 +103,14 @@
       protocol frames, diagnostics to stderr, redaction unchanged. 25 real
       stdio/unit tests; WorkBuddy/Claude/Cursor config snippets included.
       All six CI jobs passed on `5e9a472` (runs 50058024153 / 50058024227).
-- [ ] **Community trust infrastructure.** Repository-local contributor and
+- [x] **Community trust infrastructure.** Repository-local contributor and
       security docs plus GitHub issue forms: English/Chinese CONTRIBUTING and
       SECURITY, four issue forms (`bug_report` / `feature_request` /
       `good_first_issue` / `config`), honest comparison matrices against
       gitleaks / detect-secrets / TruffleHog (verifiable facts only, no
       benchmark numbers), and an 8-item good-first-issues candidate list.
       No functional change; no GitHub issue/label/milestone created.
-      *(To be ticked with green CI.)*
+      All six CI jobs passed on `d09c254` (runs 50062008910 / 50062008939).
 
 ## Later (v0.3+)
 
@@ -249,12 +249,12 @@
       不改动受保护 kernel；stdout 只承载 ASCII-safe 协议帧，诊断走 stderr，脱敏不变。
       25 项真实 stdio/单元测试；含 WorkBuddy/Claude/Cursor 配置片段。
       `5e9a472` 的 6 个 CI job 全绿（runs 50058024153 / 50058024227）。
-- [ ] **社区信任基础设施。** 仓库内的贡献者与安全文档，以及 GitHub issue forms：
+- [x] **社区信任基础设施。** 仓库内的贡献者与安全文档，以及 GitHub issue forms：
       中英 CONTRIBUTING 与 SECURITY、四个 issue 表单（`bug_report` /
       `feature_request` / `good_first_issue` / `config`）、对标 gitleaks /
       detect-secrets / TruffleHog 的诚实对比矩阵（只写可查证事实、无 benchmark 数字），
       以及 8 条新手友好任务候选清单。无功能改动；未在 GitHub 创建 issue / 标签 / milestone。
-      *（待 CI 全绿后勾选。）*
+      `d09c254` 的 6 个 CI job 全绿（runs 50062008910 / 50062008939）。
 
 ## 后续（v0.3+）
 
