@@ -297,3 +297,14 @@ detect-secrets / gitleaks 的规则思想，但本轮选择**自行实现**，�
 | 为什么无需上游归属 | 规则 id、元数据表 `MULTILANG_PATTERNS`/`ASSIGN_RULES`、误报控制词表与启发式均为本仓库新写；不存在需要标注的上游来源，也不产生新的许可证/NOTICE 义务。OpenProof 继续 Apache-2.0。 |
 | 复制程度 | **无源码复制、无正则文本复制**。未逐行阅读或引入 detect-secrets / gitleaks 任何规则文件；`openproof/multilang_rules.py` 由标准库 `re`/`math`/`collections` 独立实现。 |
 | 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。规则为 additive：不改动既有 `PATTERNS`/脱敏链/输出 schema/退出码；证据经 `redact_secret` 脱敏，无绝对路径、无完整密钥字面量、无二进制写入、不调用 GitHub API、不上传任何数据。 |
+
+## 20. MCP Server 协议层采用登记（2026-12-17）
+
+| 项目 | 记录 |
+|---|---|
+| 结论 | **无外部源码采用（no source adoption）**。MCP over stdio 协议层由 OpenProof 依据公开的 MCP 规范（JSON-RPC 2.0 帧、`initialize` / `notifications/initialized` / `tools/list` / `tools/call` 方法名、`content` / `structuredContent` / `isError` 工具结果形状）自行用 Python 标准库实现；未复制任何 SDK 或高星仓库的源码。 |
+| 规范依据 | MCP 传输与方法的**思想与帧形状**来自公开协议规范（Model Context Protocol specification, `protocolVersion` 采用 `2024-11-05`，与仓库既有 `runtime/adapter.py` 客户端常量一致）。仅为协议约定，不属于受版权限制的源代码。OpenProof 未引入 MCP SDK：官方 Python SDK 需 Python ≥3.11 且带 pydantic/anyio/httpx 依赖，与本项目 Python ≥3.9、零依赖承诺冲突。 |
+| 内部复用（非外部采用） | 全部能力来自 OpenProof 自身既有模块级公共函数：`scanner.run_scan`、`explain.build_explain_document`、`sarif.build_sarif`、`batch.run_batch` / `build_batch_document` / `load_targets` / `normalize_workers`、`history.load_document` / `records_from_document` / `append_records` / `aggregate_history`、`exit_codes.evaluate`，脱敏链 `report_generator.redact_result_secrets` + `privacy.redact_result` / `sanitize_text`。这些是同仓库内部复用，非上游采用。 |
+| 与 protected kernel 的边界 | 仓库已有 `runtime/mcp.py`（MCP 客户端）、`runtime/mcpserver.py`（走 workflow/planner 的 MCP server）、`runtime/adapter.py` 的 `MCP_PROTOCOL_VERSION`。本轮**不修改**这些受保护文件；新层 `openproof/mcp_protocol.py` + `openproof/mcp_server.py` 是独立直接能力层，仅共享线路版本取值。 |
+| 复制程度 | **无源码复制**。帧处理、工具定义、JSON-Schema 子集校验、stdio 入口与 stdout 隔离均为本仓库新写；`protocolVersion` 数值是为线路兼容而与既有客户端保持一致的公开协议常量，不是源代码复制。 |
+| 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。stdout 仅协议帧（ASCII-safe），诊断走 stderr；入口不调用 CLI 的 `_ensure_utf8_output()`。无网络调用、无上传、无二进制写入、不改 `.git/hooks`；唯一写入为显式 `openproof_history_record` 工具写本地 JSONL。OpenProof 继续 Apache-2.0，无新增 NOTICE 义务。 |

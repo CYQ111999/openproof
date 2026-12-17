@@ -71,6 +71,7 @@ Gate reason:        1 finding(s) at or above CRITICAL (1 CRITICAL); worst severi
     - [13.4 Batch scanning (`batch`)](#134-batch-scanning-batch)
     - [13.5 Local history & trends](#135-local-history--trends)
     - [13.6 Multi-language & config credential rules](#136-multi-language--config-credential-rules)
+    - [13.7 MCP server (stdio)](#137-mcp-server-stdio)
 14. [CI/CD Integration](#14-cicd-integration)
 15. [Privacy](#15-privacy)
 16. [Security Boundaries](#16-security-boundaries)
@@ -725,6 +726,27 @@ other finding — no full secret, no absolute path, no upload. New rule ids are
 resolved by `--format explain` and appear as SARIF `ruleId`s.
 See the [multi-language rules guide](docs/user-guide/en/21-multi-language-rules.md).
 
+#### 13.7 MCP server (stdio)
+
+OpenProof can act as a **Model Context Protocol** tool server over stdio:
+
+```bash
+python -m openproof.mcp_server
+```
+
+It speaks newline-delimited JSON-RPC 2.0 (`initialize`,
+`notifications/initialized`, `tools/list`, `tools/call`) and exposes six
+tools: `openproof_scan`, `openproof_explain`, `openproof_sarif`,
+`openproof_batch`, `openproof_history_record` and
+`openproof_history_aggregate`. This is a **separate entry point**: it imports
+the same module-level functions as the CLI but never runs the CLI itself, so
+stdout carries only protocol frames (diagnostics go to stderr). It is pure
+standard library — no MCP SDK, `dependencies = []` unchanged. Every result
+reuses the CLI's redaction chain: no absolute paths, no secret literals, no
+upload. The only write is the explicit history-record tool, to a local JSONL
+file. Add it to WorkBuddy, Claude or Cursor with a `mcpServers` block (see the
+[MCP server guide](docs/user-guide/en/22-mcp-server.md)).
+
 ### 14. CI/CD Integration
 
 > **Verification status:** the long workflow below is a **static example**,
@@ -1004,6 +1026,7 @@ AI 能写代码，但无法证明代码是安全的。OpenProof 对你改动过�
     - [13.4 批量扫描（`batch`）](#134-批量扫描batch)
     - [13.5 本地历史与趋势](#135-本地历史与趋势)
     - [13.6 多语言与配置凭证规则](#136-多语言与配置凭证规则)
+    - [13.7 MCP 服务器（stdio）](#137-mcp-服务器stdio)
 14. [CI/CD 集成](#14-cicd-集成)
 15. [隐私](#15-隐私)
 16. [安全边界](#16-安全边界)
@@ -1592,6 +1615,24 @@ openproof history clear --dir .workbench/history --yes
 `critical` 门禁。证据与所有其他发现走同一条脱敏链——不含完整密钥、不含绝对路径、不上传。
 新规则 id 可被 `--format explain` 解释，并作为 SARIF `ruleId` 出现。
 见[多语言规则指南](docs/user-guide/zh/21-multi-language-rules.md)。
+
+#### 13.7 MCP 服务器（stdio）
+
+OpenProof 可作为 **Model Context Protocol** 工具服务器通过 stdio 运行：
+
+```bash
+python -m openproof.mcp_server
+```
+
+它使用换行分隔的 JSON-RPC 2.0（`initialize`、`notifications/initialized`、
+`tools/list`、`tools/call`），暴露六个工具：`openproof_scan`、
+`openproof_explain`、`openproof_sarif`、`openproof_batch`、
+`openproof_history_record` 与 `openproof_history_aggregate`。这是一个**独立入口**：
+它 import 与 CLI 相同的模块级函数，但绝不运行 CLI 本身，因此 stdout 只承载协议帧
+（诊断信息走 stderr）。它完全基于标准库——不使用 MCP SDK，`dependencies = []` 保持不变。
+每个结果都复用 CLI 的脱敏链：无绝对路径、无密钥字面量、不上传。唯一的写入是显式调用的
+历史记录工具，只写本地 JSONL。用 `mcpServers` 配置块即可接入 WorkBuddy、Claude 或 Cursor
+（见 [MCP 服务器指南](docs/user-guide/zh/22-mcp-server.md)）。
 
 ### 14. CI/CD 集成
 

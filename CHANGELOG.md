@@ -12,6 +12,22 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **MCP server (stdio).** New independent entry point `python -m
+  openproof.mcp_server` speaks newline-delimited JSON-RPC 2.0 (`initialize`,
+  `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with a single
+  central `protocolVersion` constant and truthful capabilities. Six tools —
+  `openproof_scan`, `openproof_explain`, `openproof_sarif`, `openproof_batch`,
+  `openproof_history_record`, `openproof_history_aggregate` — call the same
+  module-level functions as the CLI (no subprocess, no MCP SDK, pure stdlib,
+  `dependencies=[]` unchanged). Protocol frames are ASCII-safe on stdout,
+  diagnostics go to stderr, and the entry point never runs the CLI's
+  `_ensure_utf8_output()`. Every result reuses the CLI redaction chain; the only
+  write is the explicit local history-record tool; no network or upload.
+  New `openproof/mcp_protocol.py`, `openproof/mcp_server.py` and
+  `tests/test_mcp_server.py` (25 real stdio/unit tests); bilingual README, CLI
+  reference, guide 22, adoption register §20 and WorkBuddy/Claude/Cursor config
+  snippets included. Protected kernel and all existing schemas/exit codes are
+  unchanged.
 - **Multi-language & configuration credential rules.** The built-in detector
   now also recognises real credentials in `.env`, YAML/JSON/TOML/INI/properties
   config, CI variable files and hardcoded assignments across common languages.
@@ -359,6 +375,17 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **MCP 服务器（stdio）。** 新增独立入口 `python -m openproof.mcp_server`，使用换行分隔的
+  JSON-RPC 2.0（`initialize`、`notifications/initialized`、`ping`、`tools/list`、
+  `tools/call`），`protocolVersion` 集中为单一常量，capabilities 如实声明。六个工具：
+  `openproof_scan`、`openproof_explain`、`openproof_sarif`、`openproof_batch`、
+  `openproof_history_record`、`openproof_history_aggregate`——它们调用与 CLI 相同的模块级
+  函数（无子进程、无 MCP SDK、纯标准库，`dependencies=[]` 不变）。协议帧在 stdout 上为
+  ASCII-safe，诊断走 stderr，入口绝不运行 CLI 的 `_ensure_utf8_output()`。每个结果都复用
+  CLI 脱敏链；唯一写入是显式调用的本地历史记录工具；无网络、不上传。新增
+  `openproof/mcp_protocol.py`、`openproof/mcp_server.py` 与 `tests/test_mcp_server.py`
+  （25 项真实 stdio/单元测试）；含双语 README、CLI 参考、指南 22、采用登记册 §20 以及
+  WorkBuddy/Claude/Cursor 配置片段。受保护 kernel 与所有既有 schema/退出码均未改变。
 - **多语言与配置凭证规则。** 内置检测器现在还能识别 `.env`、YAML/JSON/TOML/INI/properties
   配置、CI 变量文件以及常见语言硬编码赋值中的真实凭证。新增高置信 token 规则：
   `stripe_live_key`、`anthropic_api_key`、`npm_access_token`、`gitlab_pat`、

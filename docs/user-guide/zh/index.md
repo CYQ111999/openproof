@@ -37,6 +37,7 @@
 | 19 | [批量扫描](19-batch-scanning.md) | 需要一次隔离、确定性地扫描多个本地项目 |
 | 20 | [本地历史与趋势](20-history-trends.md) | 需要由真实扫描输出构建、且不上传的本地趋势视图 |
 | 21 | [多语言与配置规则](21-multi-language-rules.md) | 需要在 .env、YAML/JSON/TOML、CI 变量或硬编码赋值中检出凭证，且不引入新误报 |
+| 22 | [MCP 服务器（stdio）](22-mcp-server.md) | AI 客户端（WorkBuddy、Claude、Cursor）需通过标准 MCP 调用 scan/explain/batch/history/SARIF |
 
 ## 30 秒上手
 

@@ -6,6 +6,10 @@
 本页对应 `0.1.0rc1` 的 `openproof scan --help`。如果某个参数不在这里，
 那它就不存在。
 
+> **MCP 客户端：** stdio 工具服务器是独立入口 `python -m openproof.mcp_server`，
+> 并非 `openproof` 子命令。线路协议、工具与客户端配置见
+> [22-mcp-server.md](22-mcp-server.md)。
+
 ## 11.1 命令概要
 
 ```text

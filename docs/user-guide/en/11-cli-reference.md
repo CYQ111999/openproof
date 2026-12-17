@@ -6,6 +6,11 @@
 This page mirrors `openproof scan --help` for `0.1.0rc1`. If a flag is not here,
 it does not exist.
 
+> **MCP clients:** the stdio tool server is a separate entry point,
+> `python -m openproof.mcp_server` — not an `openproof` subcommand. See
+> [22-mcp-server.md](22-mcp-server.md) for the wire protocol, tools and client
+> configuration.
+
 ## 11.1 Synopsis
 
 ```text
