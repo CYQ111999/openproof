@@ -1,0 +1,89 @@
+name: Bug report
+description: Something behaves differently from the documented behaviour
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do **not** paste real credentials or absolute
+        local paths. Paths are redacted by default in reports, but finding
+        messages are not — review your snippet before submitting.
+        Security problems belong in SECURITY.md, not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Quote the README or docs page that says so, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Exact commands and the directory you ran them in; project shape if relevant.
+      placeholder: |
+        openproof --version
+        openproof scan ...
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Exit code and output
+      description: Terminal output or the relevant part of openproof-report.json — check it first.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: openproof-version
+    attributes:
+      label: OpenProof version
+      description: "From `openproof --version`"
+    validations:
+      required: true
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: "From `python --version`"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: Windows 11 / Ubuntu 24.04 / macOS 15 ...
+    validations:
+      required: true
+  - type: dropdown
+    id: installed-from
+    attributes:
+      label: Installed from
+      options:
+        - wheel
+        - sdist
+        - source checkout
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked checks.*.detail in openproof-report.json for skip/error reasons.
+          required: false
+        - label: I read the troubleshooting guide (docs/user-guide/en/14-troubleshooting.md).
+          required: false
+        - label: The snippet contains no real credentials and no absolute paths.
+          required: true
+        - label: This is not a security vulnerability — those go through SECURITY.md.
+          required: true

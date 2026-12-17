@@ -308,3 +308,15 @@ detect-secrets / gitleaks 的规则思想，但本轮选择**自行实现**，�
 | 与 protected kernel 的边界 | 仓库已有 `runtime/mcp.py`（MCP 客户端）、`runtime/mcpserver.py`（走 workflow/planner 的 MCP server）、`runtime/adapter.py` 的 `MCP_PROTOCOL_VERSION`。本轮**不修改**这些受保护文件；新层 `openproof/mcp_protocol.py` + `openproof/mcp_server.py` 是独立直接能力层，仅共享线路版本取值。 |
 | 复制程度 | **无源码复制**。帧处理、工具定义、JSON-Schema 子集校验、stdio 入口与 stdout 隔离均为本仓库新写；`protocolVersion` 数值是为线路兼容而与既有客户端保持一致的公开协议常量，不是源代码复制。 |
 | 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。stdout 仅协议帧（ASCII-safe），诊断走 stderr；入口不调用 CLI 的 `_ensure_utf8_output()`。无网络调用、无上传、无二进制写入、不改 `.git/hooks`；唯一写入为显式 `openproof_history_record` 工具写本地 JSONL。OpenProof 继续 Apache-2.0，无新增 NOTICE 义务。 |
+
+---
+
+## 21. D 信任层：社区文档与 issue forms 采用登记（2026-12-17）
+
+| 项目 | 记录 |
+|---|---|
+| 结论 | **无外部源码采用（no source adoption）**。CONTRIBUTING、SECURITY、对比矩阵与候选清单均为 OpenProof 自行撰写；issue forms 按 GitHub 公开 schema 自行编写。未复制任何高星仓库的文档或模板源码。 |
+| GitHub issue forms | 字段结构（`name` / `description` / `title` / `labels` / `body` + `type` ∈ markdown/textarea/input/dropdown/checkboxes、`attributes`、`validations`）来自 GitHub 公开的 issue-forms 语法文档，属**格式遵循**，非受版权限制的源代码复制。`config.yml` 的 `blank_issues_enabled` / `contact_links` 同为公开配置字段。无 SDK、无依赖。 |
+| 对比矩阵事实来源 | `docs/research/COMPARISON.md` / `COMPARISON-zh.md` 中关于其他项目的每条事实均取自其**公开 README 与 LICENSE**（2026-12 采集）：gitleaks（MIT，`--report-format sarif`、`gitleaks:allow`、`.gitleaksignore`、baseline）、detect-secrets（Apache-2.0，`--no-verify` 网络验证、baseline、`audit`、熵阈值）、TruffleHog（AGPL-3.0 v3+，默认主动验证 API、`--sarif`、`--concurrency`、`--filter-entropy`、700+ detectors）。这些是事实引用与归因，非源码复用；无法核实项标记 `Not verified`，无 benchmark 数字，未虚构对手缺陷。 |
+| 复制程度 | **无源码复制**。所有文件为本仓库新写；仅遵循公开的格式规范并引用公开可查证的许可证/能力事实。 |
+| 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。全部文件为仓库内 Markdown/YAML 文本，无二进制、无绝对路径、无凭证字面量、无网络调用/上传。未在 GitHub 实际创建任何 issue / 标签 / milestone。OpenProof 继续 Apache-2.0，无新增 NOTICE 义务。 |

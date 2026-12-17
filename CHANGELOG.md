@@ -12,6 +12,26 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **Community trust infrastructure.** Contributor and security documentation
+  plus GitHub issue forms, all repository-local and non-functional. Split the
+  combined English/Chinese `CONTRIBUTING.md` into `CONTRIBUTING.md` and
+  `CONTRIBUTING-zh.md` (setup, `python -m pytest tests -q` as the canonical
+  runner with a note that bare root-level `pytest` mis-collects deliberately
+  failing `fixtures/`, Conventional-Commit style, PR flow, review boundaries,
+  a real-scan self-check) and likewise split `SECURITY.md` into `SECURITY.md`
+  and `SECURITY-zh.md` (local tool with no server, report scope including scan
+  logic / redaction leaks / path traversal / MCP protocol handling, private
+  vulnerability reporting, honest no-SLA statement, "never paste a real
+  secret"). Added GitHub issue forms `bug_report.yml`, `feature_request.yml`,
+  `good_first_issue.yml` (claim-by-comment, no automatic assignment) and
+  `config.yml` contact links. Added honest comparison matrices
+  `docs/research/COMPARISON.md` / `COMPARISON-zh.md` (gitleaks, detect-secrets,
+  TruffleHog; only publicly verifiable facts, unverifiable items marked
+  "Not verified", no benchmark numbers, acknowledged gaps) and an 8-item
+  `docs/community/GOOD-FIRST-ISSUES.md` candidate list explicitly stating the
+  items are not yet real GitHub issues. No functional code, schema, exit code,
+  dependency or protected-kernel change; no GitHub issue/label/milestone was
+  created.
 - **MCP server (stdio).** New independent entry point `python -m
   openproof.mcp_server` speaks newline-delimited JSON-RPC 2.0 (`initialize`,
   `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with a single
@@ -375,6 +395,19 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **社区信任基础设施。** 全部为仓库内文档与模板，不涉及功能。把原来中英合一的
+  `CONTRIBUTING.md` 拆为 `CONTRIBUTING.md` 与 `CONTRIBUTING-zh.md`（开发环境、以
+  `python -m pytest tests -q` 为标准测试口径并说明根目录裸 `pytest` 会误收集故意失败的
+  `fixtures/`、Conventional Commits 风格、PR 流程、评审边界、真实扫描自验），同样把
+  `SECURITY.md` 拆为 `SECURITY.md` 与 `SECURITY-zh.md`（本地工具无服务端、报告范围含扫描
+  逻辑/脱敏泄漏/路径穿越/MCP 协议处理、私密漏洞报告通道、不承诺固定 SLA、"绝不粘贴真实
+  密钥"）。新增 GitHub issue forms：`bug_report.yml`、`feature_request.yml`、
+  `good_first_issue.yml`（评论认领、不自动分配）与 `config.yml` 联系链接。新增诚实对比矩阵
+  `docs/research/COMPARISON.md` / `COMPARISON-zh.md`（对标 gitleaks、detect-secrets、
+  TruffleHog；只写可公开查证事实，无法核实的标"未核实"，无 benchmark 数字，并承认差距），
+  以及 8 条候选的 `docs/community/GOOD-FIRST-ISSUES.md`（明确这些尚未创建为真实 issue）。
+  无功能代码、schema、退出码、依赖或受保护 kernel 改动；未在 GitHub 创建任何 issue / 标签 /
+  milestone。
 - **MCP 服务器（stdio）。** 新增独立入口 `python -m openproof.mcp_server`，使用换行分隔的
   JSON-RPC 2.0（`initialize`、`notifications/initialized`、`ping`、`tools/list`、
   `tools/call`），`protocolVersion` 集中为单一常量，capabilities 如实声明。六个工具：

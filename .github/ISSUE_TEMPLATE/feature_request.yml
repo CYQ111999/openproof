@@ -1,0 +1,90 @@
+name: Feature request
+description: Propose a check, a language, or an integration
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before the solution. OpenProof's non-goals are
+        deliberate; the scope check below helps keep proposals compatible.
+        Do not paste real secrets or absolute paths.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today? Describe the situation, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should OpenProof do? A CLI sketch helps.
+      placeholder: |
+        openproof scan . --your-new-flag
+      render: bash
+    validations:
+      required: true
+  - type: checkboxes
+    id: area
+    attributes:
+      label: Which part of the tool does this touch?
+      options:
+        - label: Git change detection
+          required: false
+        - label: Secret detection
+          required: false
+        - label: Static analysis (new tool or language)
+          required: false
+        - label: Dependency audit
+          required: false
+        - label: Test execution
+          required: false
+        - label: Risk engine
+          required: false
+        - label: Reports (Markdown / JSON / schema)
+          required: false
+        - label: Exit codes / CI
+          required: false
+        - label: CLI / UX
+          required: false
+        - label: Documentation
+          required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing flags, other tools, or doing nothing.
+    validations:
+      required: false
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      description: Confirm the proposal does not require these. If it does, explain why below.
+      options:
+        - label: A paid API or an LLM call
+          required: false
+        - label: Uploading code or telemetry
+          required: false
+        - label: A new runtime dependency in the core package
+          required: false
+        - label: Modifying the scanned project
+          required: false
+        - label: Running arbitrary project scripts
+          required: false
+  - type: textarea
+    id: scope-note
+    attributes:
+      label: Scope note
+      description: If you ticked any scope item above, explain why the benefit outweighs the constraint.
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, prior art, example projects. Do not paste real secrets.
+    validations:
+      required: false

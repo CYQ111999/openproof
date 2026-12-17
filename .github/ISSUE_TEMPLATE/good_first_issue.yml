@@ -1,0 +1,45 @@
+name: Good first issue
+description: Claim a beginner-friendly task — comment before you start
+title: "[good first issue] "
+labels: ["good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for **claiming** an existing good-first-issue task, not for
+        proposing one. Picking up a task does **not** create anything in GitHub
+        automatically — a maintainer confirms the assignment in a reply.
+        **Comment to claim before you start** so two people do not do the same
+        work. Do not paste real secrets or absolute paths.
+  - type: input
+    id: task
+    attributes:
+      label: Which task are you claiming?
+      description: Link to the candidate in docs/community/GOOD-FIRST-ISSUES.md, or name it.
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Your approach in a few lines
+      description: Which files will you touch, and roughly how will you verify the change?
+    validations:
+      required: true
+  - type: input
+    id: experience
+    attributes:
+      label: Relevant experience
+      description: Optional. Python level, familiarity with the repo, anything that helps the maintainer.
+    validations:
+      required: false
+  - type: checkboxes
+    id: claim-checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I read CONTRIBUTING.md, including the review boundaries (protected kernel, zero dependencies).
+          required: true
+        - label: I understand this is a claim comment, not an automatic assignment.
+          required: true
+        - label: I will not touch protected kernel files, workflows, or governance docs.
+          required: true
