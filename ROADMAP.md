@@ -95,14 +95,14 @@
       with placeholder/test-fixture downgrade and an entropy floor to keep
       false positives low. 37 real-fixture tests pass; all six CI jobs passed
       on `9ee21d0` (runs 50049542245 / 50049542236).
-- [ ] **MCP server (stdio).** Independent stdlib entry point `python -m
+- [x] **MCP server (stdio).** Independent stdlib entry point `python -m
       openproof.mcp_server` speaking newline-delimited JSON-RPC 2.0, exposing
       scan / explain / SARIF / batch / history-record / history-aggregate as
       six MCP tools that call the CLI's own module functions. No SDK, no
       subprocess, no protected-kernel change; stdout carries only ASCII-safe
       protocol frames, diagnostics to stderr, redaction unchanged. 25 real
       stdio/unit tests; WorkBuddy/Claude/Cursor config snippets included.
-      *(To be ticked with green CI.)*
+      All six CI jobs passed on `5e9a472` (runs 50058024153 / 50058024227).
 
 ## Later (v0.3+)
 
@@ -235,12 +235,12 @@
       `MEDIUM/possible` 启发式规则，配合占位符/测试夹具降级与熵下限控制误报。
       37 项真实夹具测试通过；`9ee21d0` 的 6 个 CI job 全绿（runs 50049542245 / 50049542236）。
 
-- [ ] **MCP 服务器（stdio）。** 独立标准库入口 `python -m openproof.mcp_server`，
+- [x] **MCP 服务器（stdio）。** 独立标准库入口 `python -m openproof.mcp_server`，
       使用换行分隔的 JSON-RPC 2.0，把 scan / explain / SARIF / batch / 历史记录 /
       历史聚合暴露为六个 MCP 工具，直接调用 CLI 的模块级函数。无 SDK、无子进程、
       不改动受保护 kernel；stdout 只承载 ASCII-safe 协议帧，诊断走 stderr，脱敏不变。
       25 项真实 stdio/单元测试；含 WorkBuddy/Claude/Cursor 配置片段。
-      *（待 CI 全绿后勾选。）*
+      `5e9a472` 的 6 个 CI job 全绿（runs 50058024153 / 50058024227）。
 
 ## 后续（v0.3+）
 
