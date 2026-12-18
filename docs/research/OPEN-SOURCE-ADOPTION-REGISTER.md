@@ -320,3 +320,13 @@ detect-secrets / gitleaks 的规则思想，但本轮选择**自行实现**，�
 | 对比矩阵事实来源 | `docs/research/COMPARISON.md` / `COMPARISON-zh.md` 中关于其他项目的每条事实均取自其**公开 README 与 LICENSE**（2026-12 采集）：gitleaks（MIT，`--report-format sarif`、`gitleaks:allow`、`.gitleaksignore`、baseline）、detect-secrets（Apache-2.0，`--no-verify` 网络验证、baseline、`audit`、熵阈值）、TruffleHog（AGPL-3.0 v3+，默认主动验证 API、`--sarif`、`--concurrency`、`--filter-entropy`、700+ detectors）。这些是事实引用与归因，非源码复用；无法核实项标记 `Not verified`，无 benchmark 数字，未虚构对手缺陷。 |
 | 复制程度 | **无源码复制**。所有文件为本仓库新写；仅遵循公开的格式规范并引用公开可查证的许可证/能力事实。 |
 | 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。全部文件为仓库内 Markdown/YAML 文本，无二进制、无绝对路径、无凭证字面量、无网络调用/上传。未在 GitHub 实际创建任何 issue / 标签 / milestone。OpenProof 继续 Apache-2.0，无新增 NOTICE 义务。 |
+
+
+## 22. 前端信息层与模块地图采用登记（2026-12-18）
+
+| 项 | 内容 |
+|---|---|
+| 结论 | **无外部源码采用（no source adoption）**。`CapabilityExplainer` 组件、`capability` 双语文案、示例页治理与 e2e 脚本均为 OpenProof 本仓库自行编写；未复制任何高星仓库的前端组件或设计系统源码。 |
+| 模块地图 SVG | `web/public/module-map.svg` 来自 **OpenProof 自身宣传侧内部产物** `openproof-promotion/assets/module-map.svg`（基线 `cd0a466`，由本仓库 `openproof/` 真实模块的 docstring 与函数签名生成的静态文本 SVG，15 张能力卡）。属同一项目内部资产复用，不是外部第三方素材；无第三方 SPDX 义务，OpenProof 继续 Apache-2.0。SVG 纯文本、无 `<script>`、无外链/外链图片、无扫描数据。 |
+| 设计思想 | “一句话定位 + 3 个动作 + 数据来源标签”为本轮针对本项目定位（`SKIPPED ≠ PASS`、本地优先、诚实标注）自行设计的信息层约定，非照搬外部组件库。 |
+| 依赖与安全 | 零新增 Python 依赖、零新增 npm 包；`pyproject.toml dependencies=[]`、`web/package.json` 零 diff。仅 React 既有栈 + 纯 CSS/SVG。无绝对路径/凭证字面量进入用户可见文案（新增 202 条文案自检通过）；无网络上传、无二进制入库。 |

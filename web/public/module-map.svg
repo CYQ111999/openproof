@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1770" width="1280" height="1770" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <title>OpenProof module map — input / process / output — baseline cd0a466</title>
+  <desc>Each card maps a shipped capability to its real source module. Input, process and output are derived from module docstrings and function signatures in the openproof/ package. baseline: cd0a466. MCP server is shipped at this baseline; plugin platform, extra languages and context handoff assistant are still planned only.</desc>
+
+  <rect x="0" y="0" width="1280" height="1770" fill="#0d1117"/>
+  <rect x="0" y="0" width="1280" height="86" fill="#161b22"/>
+  <text x="28" y="40" fill="#e6edf3" font-size="24" font-weight="600">OpenProof — module map</text>
+  <text x="28" y="66" fill="#8b949e" font-size="13">input → process → output · every card grounded in real source · baseline: cd0a466 · zero runtime dependencies</text>
+  <text x="1252" y="40" fill="#3fb950" font-size="13" text-anchor="end">15 shipped capabilities</text>
+  <text x="1252" y="64" fill="#8b949e" font-size="12" text-anchor="end">scan pipeline: 5 checks + risk</text>
+
+  <g font-size="12.5" font-family="Consolas, 'Liberation Mono', monospace">
+    <!-- col x = 20 or 650 ; card w=610 h=186 ; rows y=100,300,500,700,900,1100,1300 -->
+
+    <!-- 1 -->
+    <g transform="translate(20,100)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">01  Git 变更分析  ·  git_analyzer.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   repo root; optional base ref (--base)</text>
+      <text x="16" y="76" fill="#8b949e">PRC  read-only git status/diff; NUL-safe decode</text>
+      <text x="16" y="96" fill="#8b949e">     for CN/space paths; audited fallback discovery</text>
+      <text x="16" y="116" fill="#8b949e">     (gitignore + denylist, priority ordered, capped)</text>
+      <text x="16" y="146" fill="#3fb950">OUT  GitChanges + ToolInfo → check "git_changes"</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">analyze() → Tuple[GitChanges, ToolInfo]</text>
+    </g>
+
+    <!-- 2 -->
+    <g transform="translate(650,100)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">02  密钥检测  ·  secrets_scanner.py + multilang_rules.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   changed / source files and their text</text>
+      <text x="16" y="76" fill="#8b949e">PRC  gitleaks if installed, else built-in high-</text>
+      <text x="16" y="96" fill="#8b949e">     confidence regex; additive config/multilang rules</text>
+      <text x="16" y="116" fill="#8b949e">     (.env, YAML/JSON/TOML/INI, CI vars); entropy gate</text>
+      <text x="16" y="146" fill="#3fb950">OUT  check "secrets": file + line + REDACTED evidence</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">scan() / scan_multilang() → List[Finding], no full value</text>
+    </g>
+
+    <!-- 3 -->
+    <g transform="translate(20,300)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">03  静态分析分派  ·  static_analyzer.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   detected languages + changed files</text>
+      <text x="16" y="76" fill="#8b949e">PRC  fixed allowlist dispatch: ruff / bandit / go vet /</text>
+      <text x="16" y="96" fill="#8b949e">     eslint; missing tool → SKIPPED (never PASS);</text>
+      <text x="16" y="116" fill="#8b949e">     crash/timeout → ERROR; never auto-fixes</text>
+      <text x="16" y="146" fill="#3fb950">OUT  check "static" with parsed findings</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">detect_languages() + scan() → CheckResult</text>
+    </g>
+
+    <!-- 4 -->
+    <g transform="translate(650,300)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">04  依赖审计分派  ·  dependency_scanner.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   manifests: package.json / requirements.txt / go.mod</text>
+      <text x="16" y="76" fill="#8b949e">PRC  npm audit / pip-audit / osv-scanner; three states</text>
+      <text x="16" y="96" fill="#8b949e">     kept distinct: clean, vulnerability found, or tool</text>
+      <text x="16" y="116" fill="#8b949e">     missing / network down / crashed</text>
+      <text x="16" y="146" fill="#3fb950">OUT  check "dependencies"; no "no vulns" if tool did not run</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">detect_manifests() + scan() → CheckResult</text>
+    </g>
+
+    <!-- 5 -->
+    <g transform="translate(20,500)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">05  安全测试执行  ·  test_runner.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   project's existing test framework</text>
+      <text x="16" y="76" fill="#8b949e">PRC  allowlisted commands only: pytest / go test /</text>
+      <text x="16" y="96" fill="#8b949e">     npm test; refuses install/deploy/migrate and</text>
+      <text x="16" y="116" fill="#8b949e">     chained shell; hard timeout; source never modified</text>
+      <text x="16" y="146" fill="#3fb950">OUT  check "tests": pass/fail counts + redacted output</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">scan() → CheckResult</text>
+    </g>
+
+    <!-- 6 -->
+    <g transform="translate(650,500)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">06  风险引擎  ·  risk_engine.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   all check results (git = context, not a gate)</text>
+      <text x="16" y="76" fill="#8b949e">PRC  explicit documented rules; SKIPPED/ERROR are not</text>
+      <text x="16" y="96" fill="#8b949e">     passes; a CRITICAL finding forces at least HIGH;</text>
+      <text x="16" y="116" fill="#8b949e">     coverage &lt;50% with no concrete finding → UNKNOWN</text>
+      <text x="16" y="146" fill="#3fb950">OUT  RiskAssessment: overall, dimensions, coverage, rationale</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">assess(checks) → RiskAssessment</text>
+    </g>
+
+    <!-- 7 -->
+    <g transform="translate(20,700)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">07  Markdown / JSON 报告  ·  report_generator.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   ScanResult + build_recommendations()</text>
+      <text x="16" y="76" fill="#8b949e">PRC  absolute paths redacted by default; secret-shaped</text>
+      <text x="16" y="96" fill="#8b949e">     tokens scrubbed from every text field; reports are</text>
+      <text x="16" y="116" fill="#8b949e">     written BEFORE the gate decides the exit code</text>
+      <text x="16" y="146" fill="#3fb950">OUT  openproof-report.md + openproof-report.json</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">write_reports() → Path, Path</text>
+    </g>
+
+    <!-- 8 -->
+    <g transform="translate(650,700)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">08  SARIF 2.1.0  ·  sarif.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   real findings already in ScanResult</text>
+      <text x="16" y="76" fill="#8b949e">PRC  hand-written JSON (zero runtime deps); maps only</text>
+      <text x="16" y="96" fill="#8b949e">     real findings; no invented line numbers; a clean</text>
+      <text x="16" y="116" fill="#8b949e">     scan yields a valid doc with results: []</text>
+      <text x="16" y="146" fill="#3fb950">OUT  SARIF 2.1.0 document — local file, never uploaded</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">build_sarif() / render_sarif() → dict / str (--sarif PATH)</text>
+    </g>
+
+    <!-- 9 -->
+    <g transform="translate(20,900)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">09  签名 Baseline  ·  signed_baseline.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   ScanResult + project root</text>
+      <text x="16" y="76" fill="#8b949e">PRC  finding id = SHA256(rule + relative path + line +</text>
+      <text x="16" y="96" fill="#8b949e">     severity + content digest); document checksum-sealed;</text>
+      <text x="16" y="116" fill="#8b949e">     only genuinely new findings reach the blocking gate</text>
+      <text x="16" y="146" fill="#3fb950">OUT  portable baseline JSON + new-only filter</text>
+      <text x="16" y="170" fill="#d29922" font-size="11">integrity checksum, NOT a digital signature / authentication</text>
+    </g>
+
+    <!-- 10 -->
+    <g transform="translate(650,900)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">10  PR 模式  ·  pr_mode.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   git SHA + repository root (--since SHA)</text>
+      <text x="16" y="76" fill="#8b949e">PRC  scan repo root, then keep findings whose real path</text>
+      <text x="16" y="96" fill="#8b949e">     is in git diff --name-only SHA; avoids subdir double-</text>
+      <text x="16" y="116" fill="#8b949e">     join; no GitHub API call, no comment is posted</text>
+      <text x="16" y="146" fill="#3fb950">OUT  in-scope findings + compact Markdown PR comment text</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">changed_files_since() + render_pr_comment()</text>
+    </g>
+
+    <!-- 11 -->
+    <g transform="translate(20,1100)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">11  Agent 验证钩子  ·  agent_hook.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   explicit `install-hook` inside a git work tree</text>
+      <text x="16" y="76" fill="#8b949e">PRC  writes pre-commit only if absent; never overwrites a</text>
+      <text x="16" y="96" fill="#8b949e">     foreign hook; hook calls `scan --since HEAD` — the</text>
+      <text x="16" y="116" fill="#8b949e">     same discovery, redaction and exit-code paths</text>
+      <text x="16" y="146" fill="#3fb950">OUT  managed pre-commit hook / uninstall result</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">install_hook() → InstallOutcome; install is never automatic</text>
+    </g>
+
+    <!-- 12 -->
+    <g transform="translate(650,1100)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">12  结果可解释性  ·  explain.py  (--format explain)</text>
+      <text x="16" y="52" fill="#8b949e">IN   already-scanned ScanResult + gate decision</text>
+      <text x="16" y="76" fill="#8b949e">PRC  states the real rule source, severity source, redacted</text>
+      <text x="16" y="96" fill="#8b949e">     evidence + real location, how to verify, and which</text>
+      <text x="16" y="116" fill="#8b949e">     suppression paths apply; text sanitized again here</text>
+      <text x="16" y="146" fill="#3fb950">OUT  versioned machine-readable explain document</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">build_explain_document() → dict; no detection, no rescoring</text>
+    </g>
+
+    <!-- 13 -->
+    <g transform="translate(20,1300)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">13  批量扫描  ·  batch.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   explicit local paths and/or a local manifest</text>
+      <text x="16" y="76" fill="#8b949e">PRC  one independent run_scan per target; bad path/crash</text>
+      <text x="16" y="96" fill="#8b949e">     isolated, never a fake PASS; deterministic input order;</text>
+      <text x="16" y="116" fill="#8b949e">     nothing discovered by walking parents, no upload</text>
+      <text x="16" y="146" fill="#3fb950">OUT  batch summary document (one result per target)</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">load_targets() + coordinator; additive to single scan</text>
+    </g>
+
+    <!-- 14 -->
+    <g transform="translate(650,1300)">
+      <rect width="610" height="186" rx="8" fill="#161b22" stroke="#30363d"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">14  本地历史与趋势  ·  history.py</text>
+      <text x="16" y="52" fill="#8b949e">IN   real OpenProof JSON (scan / batch / explain)</text>
+      <text x="16" y="76" fill="#8b949e">PRC  writes only on explicit `history record`; stores only</text>
+      <text x="16" y="96" fill="#8b949e">     redacted summaries (no raw findings, paths, secrets);</text>
+      <text x="16" y="116" fill="#8b949e">     JSONL atomic append; aggregation is a pure function</text>
+      <text x="16" y="146" fill="#3fb950">OUT  local history JSONL + deterministic trend document</text>
+      <text x="16" y="172" fill="#6e7681" font-size="11">_scan_records() / _batch_records(); no socket is opened</text>
+    </g>
+
+    <!-- 15 -->
+    <g transform="translate(20,1500)">
+      <rect width="1240" height="186" rx="8" fill="#161b22" stroke="#3fb950"/>
+      <text x="16" y="26" fill="#58a6ff" font-size="14">15  MCP server  ·  mcp_server.py + mcp_protocol.py  (shipped at cd0a466)</text>
+      <text x="16" y="52" fill="#8b949e">IN   newline-delimited JSON-RPC 2.0 frames on stdio: initialize /</text>
+      <text x="16" y="72" fill="#8b949e">     notifications/initialized / ping / tools/list / tools/call</text>
+      <text x="16" y="96" fill="#8b949e">PRC  pure stdlib (no MCP SDK, dependencies=[] unchanged); separate</text>
+      <text x="16" y="116" fill="#8b949e">     entry `python -m openproof.mcp_server`; tools/list + tools/call</text>
+      <text x="16" y="136" fill="#8b949e">     delegate to existing scan / explain / sarif / batch / history fns;</text>
+      <text x="16" y="154" fill="#8b949e">     stdout carries protocol frames only, diagnostics go to stderr</text>
+      <text x="16" y="178" fill="#3fb950">OUT  redacted JSON-RPC frames; 6 tools; only write = explicit history record → local JSONL</text>
+    </g>
+  </g>
+
+  <rect x="0" y="1706" width="1280" height="64" fill="#161b22"/>
+  <text x="28" y="1728" fill="#8b949e" font-size="12">source of truth: openproof/*.py docstrings + function signatures at baseline cd0a466 · evidence: reports/ + scan transcripts</text>
+  <text x="28" y="1748" fill="#d29922" font-size="12">6 tools: openproof_scan / openproof_explain / openproof_sarif / openproof_batch / openproof_history_record / openproof_history_aggregate</text>
+  <text x="28" y="1766" fill="#d29922" font-size="11">planned only (not implemented): plugin platform · additional languages · context handoff assistant</text>
+</svg>

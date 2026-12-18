@@ -4,6 +4,7 @@ import { Menu, Search, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { BrandMark } from './BrandMark'
+import { CapabilityExplainer } from './CapabilityExplainer'
 import { CommandPalette } from './CommandPalette'
 import { LangSwitch } from './LangSwitch'
 import { Sidebar } from './Sidebar'
@@ -243,7 +244,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onRetryHealth={health.refresh}
         />
         <main className="min-w-0 flex-1 px-4 pb-16 pt-5 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1360px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1360px]">
+            <CapabilityExplainer />
+            {children}
+          </div>
         </main>
         <footer className="shrink-0 border-t border-line px-4 py-3 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] text-faint">

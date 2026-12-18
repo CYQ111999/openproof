@@ -12,6 +12,7 @@
     "group_verify": "验证",
     "group_build": "编排",
     "group_explore": "探索",
+    "group_labs": "实验 / 路线图",
     "dashboard": "工作台",
     "tasks": "任务中心",
     "agents": "Agent 管理",
@@ -21,6 +22,7 @@
     "reports": "报告中心",
     "workflow": "工作流",
     "context": "上下文",
+    "module_map": "模块地图",
     "artifacts": "产物浏览器",
     "constellation": "Agent 星图",
     "settings": "设置",
@@ -62,6 +64,7 @@
     "total": "共 {{count}}",
     "showing": "显示 {{shown}} / {{total}}",
     "demo_data": "示例数据",
+    "demo_data_hint": "仅为本地示意，不是扫描结果或真实任务记录。",
     "reserved": "预留",
     "not_implemented": "尚未接入",
     "coming_soon": "尚未实现",
@@ -392,6 +395,7 @@
     "subtitle": "查看、压缩并在 Agent 之间传递上下文",
     "kicker": "上下文",
     "preview_badge": "界面预览",
+    "preview_banner": "DESIGN PREVIEW · 未接入真实数据",
     "preview_note": "上下文存储尚未实现。此页展示预算、压缩与传递的最终形态。",
     "budget": "上下文预算",
     "used": "已用",
@@ -756,5 +760,215 @@
     "col_last": "最近",
     "col_delta": "发现变化",
     "col_gate": "最近门禁"
+  },
+  "moduleMap": {
+    "kicker": "架构",
+    "title": "模块地图",
+    "subtitle": "15 项已上线能力，逐项对照实现它的真实源码模块。",
+    "alt": "OpenProof 模块地图：按输入、处理、输出分组的 15 项能力",
+    "pages_title": "跳转到功能页",
+    "note": "图由模块 docstring 与函数签名生成，展示源码中真实存在的东西，不是扫描结果。"
+  },
+  "capability": {
+    "eyebrow": "30 秒看懂",
+    "aria": "本页做什么、数据从哪里来",
+    "actions_title": "你能做",
+    "sources": {
+      "real": "真实扫描",
+      "sample": "本地样例",
+      "preview": "设计预览"
+    },
+    "pages": {
+      "dashboard": {
+        "tagline": "本机所有扫描运行的概览：执行状态、结论与证据完整性一眼可见。",
+        "actions": [
+          "刷新概览数据",
+          "定位证据校验失败的任务",
+          "打开最新报告"
+        ],
+        "source": "real",
+        "detail": "GET /api/health 与 /api/overview，读取本机任务记录。"
+      },
+      "goal": {
+        "tagline": "用一句话描述目标，查看生成的计划，确认后才真正执行。",
+        "actions": [
+          "描述目标并预览计划",
+          "检查高风险步骤",
+          "确认并运行真实任务"
+        ],
+        "source": "real",
+        "detail": "POST /api/plans 与 /api/tasks/from-plan；结论来自真实模块执行。"
+      },
+      "governance": {
+        "tagline": "看执行是否始终在批准的主线上，每个节点都有真实依据。",
+        "actions": [
+          "选择目标范围",
+          "查看节点依据与证据",
+          "记录方向变更"
+        ],
+        "source": "real",
+        "detail": "GET /api/governance/timeline 与 /api/governance/node，来自持久化的目标、运行、证据与审批记录。"
+      },
+      "tasks": {
+        "tagline": "每一次运行的执行状态、结论与证据链，都可筛选回看。",
+        "actions": [
+          "按 ID / 模块 / 主题筛选",
+          "打开任务详情",
+          "重置筛选条件"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks，读取本机任务记录。"
+      },
+      "task_detail": {
+        "tagline": "单个任务的全过程：检查项、事件、证据与渲染后的报告。",
+        "actions": [
+          "刷新当前任务",
+          "切换检查项 / 证据 / 事件",
+          "打开该任务的报告"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks/{id}、/events、/control 与 /log，仅来自该任务记录。"
+      },
+      "agents": {
+        "tagline": "本机可用的 agent：来源、信任级别、能力范围与运行记录。",
+        "actions": [
+          "筛选内置与外部 agent",
+          "查看 agent 能力与详情",
+          "复制 agent 信息"
+        ],
+        "source": "real",
+        "detail": "GET /api/agents。协作地图是本地示意，已自带 DEMO DATA 标记。"
+      },
+      "collaboration": {
+        "tagline": "真实的多 agent 接力与独立复核：每一步都有任务、结论和证据。",
+        "actions": [
+          "新建协作会话",
+          "填写目标与至少两个角色",
+          "取消正在运行的会话"
+        ],
+        "source": "real",
+        "detail": "GET/POST /api/collab/sessions；本页不展示 demo 数据。"
+      },
+      "connectors": {
+        "tagline": "管理 MCP 连接，生成给 WorkBuddy 等客户端的邀请包。",
+        "actions": [
+          "生成邀请模板",
+          "验证连接状态",
+          "查看 MCP 工具与调用记录"
+        ],
+        "source": "real",
+        "detail": "GET /api/connectors、/api/mcp 与 /api/connector/calls；状态来自真实握手。"
+      },
+      "verification": {
+        "tagline": "跨任务查看检查项结果，按状态筛选，快速定位问题。",
+        "actions": [
+          "按状态筛选检查项",
+          "查看检查项的具体发现",
+          "打开关联任务"
+        ],
+        "source": "real",
+        "detail": "GET /api/checks，来自真实模块执行留下的检查记录。"
+      },
+      "evidence": {
+        "tagline": "每条结论都指向可复核的文件：哈希与校验状态在这里核对。",
+        "actions": [
+          "按证据 ID 或路径筛选",
+          "预览证据对象",
+          "复制 SHA-256 哈希"
+        ],
+        "source": "real",
+        "detail": "GET /api/evidence 与 /api/evidence/{id}，读取本机证据库。"
+      },
+      "reports": {
+        "tagline": "直接在工作台阅读渲染后的扫描报告，与 CLI 输出一致。",
+        "actions": [
+          "选择任务读取报告",
+          "加载前重新校验证据",
+          "在新标签打开报告"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks/{id}/report，由本机 Python 渲染器生成。"
+      },
+      "workflow": {
+        "tagline": "把已注册模块串成一次运行，结果落到真实任务、事件和证据。",
+        "actions": [
+          "新建工作流",
+          "添加真实模块节点",
+          "保存并运行工作流"
+        ],
+        "source": "real",
+        "detail": "GET/POST /api/workflows 与 /api/runs；仅可添加已注册能力。"
+      },
+      "artifacts": {
+        "tagline": "任务产出的文件、报告与原始证据，以目录树呈现。",
+        "actions": [
+          "浏览文件树",
+          "预览文本文件内容",
+          "复制文件路径"
+        ],
+        "source": "real",
+        "detail": "GET /api/evidence 与任务产物端点；下载端点尚未开放。"
+      },
+      "constellation": {
+        "tagline": "由 agent、任务及两者真实存在的关系构成的图谱。",
+        "actions": [
+          "查看节点详情",
+          "缩放与适配视图",
+          "打开关联任务或 agent"
+        ],
+        "source": "real",
+        "detail": "GET /api/constellation；只绘制数据中实际存在的关系。"
+      },
+      "trends": {
+        "tagline": "从本地导出的历史聚合查看扫描趋势，文件不上传。",
+        "actions": [
+          "加载本地 JSON 文档",
+          "对比规则频率与目标",
+          "核对被跳过的检查数量"
+        ],
+        "source": "real",
+        "detail": "由 openproof history aggregate 导出的本地 openproof.trends/1.0 文档；无服务端请求、无上传。"
+      },
+      "settings": {
+        "tagline": "界面偏好与本地服务信息。",
+        "actions": [
+          "切换界面语言",
+          "检查本地服务状态",
+          "查看数据目录与版本"
+        ],
+        "source": "real",
+        "detail": "GET /api/health，来自本机运行的 serve 进程。"
+      },
+      "context": {
+        "tagline": "上下文预算、压缩与交接的设计预览；存储与压缩尚未实现。",
+        "actions": [
+          "查看上下文窗口分配",
+          "对比摘要 / 丢弃 / 保留策略",
+          "阅读未实现功能说明"
+        ],
+        "source": "preview",
+        "detail": "完全硬编码的界面模型，无 API 调用；压缩与交接需要后端支持。"
+      },
+      "not_found": {
+        "tagline": "这个地址没有对应页面，这里没有运行任何东西。",
+        "actions": [
+          "回到工作台",
+          "用命令面板搜索页面",
+          "从侧栏选择功能页"
+        ],
+        "source": "sample",
+        "detail": "由路由生成的本地 404 兜底页，不读取任何扫描数据。"
+      },
+      "module_map": {
+        "tagline": "15 项已上线能力与实现它们的真实源码模块对照图。",
+        "actions": [
+          "阅读输入 / 处理 / 输出分层",
+          "从卡片进入对应功能页",
+          "对照每张卡片的源码模块"
+        ],
+        "source": "real",
+        "detail": "由 openproof 包中真实模块 docstring 与函数签名生成的静态 SVG，不含扫描结果。"
+      }
+    }
   }
 }

@@ -12,6 +12,7 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { EvidencePage } from '@/pages/EvidencePage'
 import { GoalPage } from '@/pages/GoalPage'
 import { GovernancePage } from '@/pages/GovernancePage'
+import { ModuleMapPage } from '@/pages/ModuleMapPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
@@ -69,6 +70,7 @@ export default function App() {
             }
           />
           <Route path="/trends" element={<TrendsPage />} />
+          <Route path="/module-map" element={<ModuleMapPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -135,6 +135,7 @@ export function DemoChip({ className }: { className?: string }) {
   const { t } = useTranslation()
   return (
     <span
+      title={t('common.demo_data_hint')}
       className={cn(
         'inline-flex items-center gap-1 rounded-xs border border-dashed border-[rgba(244,189,80,.45)]',
         'px-1.5 py-[2px] font-mono text-[10px] uppercase leading-[14px] tracking-[0.08em] text-warn',

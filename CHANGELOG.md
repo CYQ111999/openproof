@@ -12,6 +12,17 @@ All notable changes to OpenProof are documented here. The format follows
 
 ### Added
 
+- **30-second information layer on every page.** A reusable `CapabilityExplainer`
+  is mounted once by `AppShell` and driven by the shared nav table: each of the
+  18 pages shows a one-line positioning, three real actions, and a colour-coded
+  data-source label (`Live scan` / `Local sample` / `Design preview`) with a
+  hover note naming the real endpoint or the reason it is a sample. Copy lives
+  only in `locales/{en,zh-CN}.json` under `capability.pages`; the component adds
+  no data and changes no page logic. Added a module-map page reusing the static
+  SVG generated from real source modules, with nav-table-driven links to every
+  capability. Context is now explicitly a design preview (moved to a Labs /
+  Roadmap group, banner + DEMO chip); demo chips explain themselves. Zero new
+  dependencies: React + plain CSS/SVG only.
 - **Community trust infrastructure.** Contributor and security documentation
   plus GitHub issue forms, all repository-local and non-functional. Split the
   combined English/Chinese `CONTRIBUTING.md` into `CONTRIBUTING.md` and
@@ -395,6 +406,13 @@ OpenProof 的所有重要变更都记录于此。格式遵循
 
 ### 新增
 
+- **每页 30 秒信息层。** 可复用组件 `CapabilityExplainer` 由 `AppShell` 统一挂载，
+  由共享导航表驱动：18 个页面每页展示一句话定位、3 个页面真实存在的动作，以及带颜色区分
+  的数据来源标签（`真实扫描` / `本地样例` / `设计预览`），悬停说明写明真实端点或为何是样例。
+  文案只放在 `locales/{en,zh-CN}.json` 的 `capability.pages` 下；组件不造数据、不改页面逻辑。
+  新增模块地图页，复用由真实源码模块生成的静态 SVG，并用导航表串起所有功能页入口。
+  Context 页明确改为设计预览（移入 Labs / Roadmap 分组，加横幅与 DEMO 标记），示例 chip 带说明。
+  零新增依赖：只用既有 React + 纯 CSS/SVG。
 - **社区信任基础设施。** 全部为仓库内文档与模板，不涉及功能。把原来中英合一的
   `CONTRIBUTING.md` 拆为 `CONTRIBUTING.md` 与 `CONTRIBUTING-zh.md`（开发环境、以
   `python -m pytest tests -q` 为标准测试口径并说明根目录裸 `pytest` 会误收集故意失败的

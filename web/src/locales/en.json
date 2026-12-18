@@ -12,6 +12,7 @@
     "group_verify": "Verify",
     "group_build": "Compose",
     "group_explore": "Explore",
+    "group_labs": "Labs / Roadmap",
     "dashboard": "Workbench",
     "tasks": "Task Center",
     "agents": "Agents",
@@ -21,6 +22,7 @@
     "reports": "Reports",
     "workflow": "Workflow",
     "context": "Context",
+    "module_map": "Module map",
     "artifacts": "Artifacts",
     "constellation": "Constellation",
     "settings": "Settings",
@@ -62,6 +64,7 @@
     "total": "{{count}} total",
     "showing": "Showing {{shown}} of {{total}}",
     "demo_data": "Demo data",
+    "demo_data_hint": "Local illustration only — not a scan result or a recorded task.",
     "reserved": "Reserved",
     "not_implemented": "Not wired up",
     "coming_soon": "Not implemented yet",
@@ -392,6 +395,7 @@
     "subtitle": "Inspect, compress and hand context between agents",
     "kicker": "Context",
     "preview_badge": "Interface preview",
+    "preview_banner": "DESIGN PREVIEW · NOT CONNECTED TO LIVE DATA",
     "preview_note": "Context storage is not implemented. This page shows the budget, compression and handoff model.",
     "budget": "Context budget",
     "used": "Used",
@@ -756,5 +760,215 @@
     "col_last": "Last",
     "col_delta": "Δ findings",
     "col_gate": "Last gate"
+  },
+  "moduleMap": {
+    "kicker": "ARCHITECTURE",
+    "title": "Module map",
+    "subtitle": "Fifteen shipped capabilities, each traced to the real source module that implements it.",
+    "alt": "OpenProof module map: 15 capabilities grouped by input, process and output",
+    "pages_title": "JUMP TO A CAPABILITY",
+    "note": "The diagram is generated from module docstrings and function signatures. It shows what exists in the source, not a scan result."
+  },
+  "capability": {
+    "eyebrow": "30-SECOND BRIEF",
+    "aria": "What this page does and where its data comes from",
+    "actions_title": "WHAT YOU CAN DO",
+    "sources": {
+      "real": "Live scan",
+      "sample": "Local sample",
+      "preview": "Design preview"
+    },
+    "pages": {
+      "dashboard": {
+        "tagline": "Every scan recorded on this machine: execution state, verdict and evidence integrity at a glance.",
+        "actions": [
+          "Refresh the overview",
+          "Jump to tasks with broken evidence",
+          "Open the latest report"
+        ],
+        "source": "real",
+        "detail": "GET /api/health and /api/overview, read from local task records."
+      },
+      "goal": {
+        "tagline": "Describe a goal in plain language, inspect the generated plan, then confirm before anything runs.",
+        "actions": [
+          "Describe a goal and preview the plan",
+          "Review high-risk steps",
+          "Confirm and run real tasks"
+        ],
+        "source": "real",
+        "detail": "POST /api/plans and /api/tasks/from-plan; verdicts come from real module execution."
+      },
+      "governance": {
+        "tagline": "See whether execution stayed on the approved mainline, with a real basis for every node.",
+        "actions": [
+          "Pick a goal scope",
+          "Inspect node basis and evidence",
+          "Record a direction change"
+        ],
+        "source": "real",
+        "detail": "GET /api/governance/timeline and /api/governance/node, derived from persisted goals, runs, evidence and approvals."
+      },
+      "tasks": {
+        "tagline": "Every run with its execution state, verdict and evidence chain, filterable and repeatable.",
+        "actions": [
+          "Filter by id, module or subject",
+          "Open a task detail",
+          "Reset filters"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks, read from this machine's task records."
+      },
+      "task_detail": {
+        "tagline": "One run end to end: checks, events, evidence and the rendered report.",
+        "actions": [
+          "Refresh this task",
+          "Switch between Checks, Evidence and Events",
+          "Open this task's report"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks/{id}, /events, /control and /log for this task only."
+      },
+      "agents": {
+        "tagline": "Which agents are available here, where they come from, what they can do and how they ran.",
+        "actions": [
+          "Filter built-in vs external agents",
+          "Inspect an agent's capabilities",
+          "Copy agent details"
+        ],
+        "source": "real",
+        "detail": "GET /api/agents. The collaboration map is a local illustration and carries its own DEMO DATA tag."
+      },
+      "collaboration": {
+        "tagline": "Real multi-agent relay with an independent reviewer; every step has a task, verdict and evidence.",
+        "actions": [
+          "Create a collaboration session",
+          "Set the goal and at least two roles",
+          "Cancel a running session"
+        ],
+        "source": "real",
+        "detail": "GET/POST /api/collab/sessions. This page shows no demo data."
+      },
+      "connectors": {
+        "tagline": "Manage MCP connections and generate invite packages for WorkBuddy and other clients.",
+        "actions": [
+          "Generate an invite template",
+          "Verify the connection",
+          "Inspect MCP tools and call history"
+        ],
+        "source": "real",
+        "detail": "GET /api/connectors, /api/mcp and /api/connector/calls; status comes from a real handshake."
+      },
+      "verification": {
+        "tagline": "Check results across tasks, filterable by status so you can locate a problem fast.",
+        "actions": [
+          "Filter checks by status",
+          "Inspect a check's findings",
+          "Open the related task"
+        ],
+        "source": "real",
+        "detail": "GET /api/checks, recorded by real module executions."
+      },
+      "evidence": {
+        "tagline": "Every conclusion points to a re-checkable file; hashes and integrity states are verified here.",
+        "actions": [
+          "Filter by evidence id or path",
+          "Preview an evidence object",
+          "Copy its SHA-256 hash"
+        ],
+        "source": "real",
+        "detail": "GET /api/evidence and /api/evidence/{id}, read from the local evidence store."
+      },
+      "reports": {
+        "tagline": "Read the rendered scan report inside the workbench; it matches CLI output exactly.",
+        "actions": [
+          "Choose a task to read its report",
+          "Re-verify evidence before loading",
+          "Open the report in a new tab"
+        ],
+        "source": "real",
+        "detail": "GET /api/tasks/{id}/report, rendered locally by the Python report renderer."
+      },
+      "workflow": {
+        "tagline": "Chain registered modules into one run; results land in real tasks, events and evidence.",
+        "actions": [
+          "Create a workflow",
+          "Add real module nodes",
+          "Save and run the chain"
+        ],
+        "source": "real",
+        "detail": "GET/POST /api/workflows and /api/runs; only registered capabilities can be added."
+      },
+      "artifacts": {
+        "tagline": "Files, reports and raw evidence produced by tasks, grouped in a tree.",
+        "actions": [
+          "Browse the file tree",
+          "Preview a text file",
+          "Copy a file path"
+        ],
+        "source": "real",
+        "detail": "GET /api/evidence and task output endpoints. The download endpoint is not open yet."
+      },
+      "constellation": {
+        "tagline": "A graph of agents, tasks and the relationships that actually exist between them.",
+        "actions": [
+          "Inspect a node's detail",
+          "Zoom and fit the view",
+          "Open the related task or agent"
+        ],
+        "source": "real",
+        "detail": "GET /api/constellation; only relationships present in the data are drawn."
+      },
+      "trends": {
+        "tagline": "Scan trends from a locally exported history document. Nothing is uploaded.",
+        "actions": [
+          "Load a local JSON document",
+          "Compare rule frequency and targets",
+          "Check how many checks were skipped"
+        ],
+        "source": "real",
+        "detail": "A local openproof.trends/1.0 file exported by openproof history aggregate; no server request or upload."
+      },
+      "settings": {
+        "tagline": "Interface preferences and information about the local server.",
+        "actions": [
+          "Switch the interface language",
+          "Check local server status",
+          "Inspect the data directory and version"
+        ],
+        "source": "real",
+        "detail": "GET /api/health from the locally running serve process."
+      },
+      "context": {
+        "tagline": "A design preview of context budgeting, compression and handoff. Storage and compression are not implemented.",
+        "actions": [
+          "Inspect the context window budget",
+          "Compare summarise / drop / keep strategies",
+          "Read the not-implemented notes"
+        ],
+        "source": "preview",
+        "detail": "Hard-coded interface model, no API call. Compression and transfer need backend support."
+      },
+      "not_found": {
+        "tagline": "This address has no page behind it. Nothing was run here.",
+        "actions": [
+          "Return to the workbench",
+          "Search pages with the command palette",
+          "Pick a capability from the sidebar"
+        ],
+        "source": "sample",
+        "detail": "A local 404 fallback generated by the router; it reads no scan data."
+      },
+      "module_map": {
+        "tagline": "Fifteen shipped capabilities mapped to the real source modules that implement them.",
+        "actions": [
+          "Read the input / process / output layers",
+          "Open a capability page from a card",
+          "Match each card to its source module"
+        ],
+        "source": "real",
+        "detail": "Static SVG derived from real module docstrings and signatures in the openproof package; contains no scan results."
+      }
+    }
   }
 }
